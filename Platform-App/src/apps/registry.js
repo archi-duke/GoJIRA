@@ -45,6 +45,11 @@ const gojiraRemote = makeRemoteEntry('gojiraApp', gojiraBase);
 const ragaasBase = remoteBaseFromEnv('REACT_APP_RAGAAS_APP_REMOTE');
 const ragaasRemote = ragaasBase ? makeRemoteEntry('ragaasApp', ragaasBase) : null;
 
+// Agent Platform 앱 — 3호 remote (A-Platform agentd). RAGaaS 와 같은 env 게이트.
+// 활성화: 컨테이너 env REACT_APP_AGENT_PLT_APP_REMOTE. product(=URL 세그먼트=app 스코프)는 agent_plt.
+const agentBase = remoteBaseFromEnv('REACT_APP_AGENT_PLT_APP_REMOTE');
+const agentRemote = agentBase ? makeRemoteEntry('agentApp', agentBase) : null;
+
 const appRegistry = [
   {
     key: 'map',
@@ -80,6 +85,25 @@ const appRegistry = [
         productLabel: 'RAGaaS',
         mfName: 'ragaasApp',
         base: ragaasBase,
+        titlebarAction: 'home',
+        platformMenus: ['account', 'notice'],
+      }]
+    : []),
+  // Agent Platform — env 로 remote 가 지정된 경우에만 등록. 메뉴(chat/ops)는 remote './manifest' 가 제공.
+  // authCode 판정 주의: 플랫폼 홈(/) 카드는 platform 스코프 authority 로 판정되고, /agent_plt 스코프
+  // 진입 자체는 셸이 막지 않는다 → 실제 접근 차단은 agentd 가 /Account/me?app=agent_plt 로 수행 (결정 a).
+  ...(agentRemote
+    ? [{
+        key: 'agent_plt',
+        label: 'Agent Platform',
+        isRemote: true,
+        remote: agentRemote,
+        authCode: 'AGENT',
+        authLevel: 1,
+        product: 'agent_plt',
+        productLabel: 'Agent Platform',
+        mfName: 'agentApp',
+        base: agentBase,
         titlebarAction: 'home',
         platformMenus: ['account', 'notice'],
       }]

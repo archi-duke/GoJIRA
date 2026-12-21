@@ -42,6 +42,9 @@ x-react-env: &react-env
   # RAGaaS 스택 합류 시 .env 에 RAGAAS_APP_REMOTE 지정 (게이트웨이 경유 권장:
   # RAGAAS_APP_REMOTE=${URL_SCHEME}://${GATEWAY_HOST}:${GATEWAY_PORT}/ragaas)
   REACT_APP_RAGAAS_APP_REMOTE: "${RAGAAS_APP_REMOTE:-}"
+  # Agent Platform remote origin (3호, A-Platform) — 기본 빈값 = 셸에 탭 미노출.
+  # 합류 시 .env 에 AGENT_PLT_APP_REMOTE=${URL_SCHEME}://${GATEWAY_HOST}:${GATEWAY_PORT}/agent_plt
+  REACT_APP_AGENT_PLT_APP_REMOTE: "${AGENT_PLT_APP_REMOTE:-}"
 
 # 백엔드 SSO 인증 env (auth 미들웨어). USE_SSO 는 프론트 토글과 동일 소스라 같이 켜진다.
 # USE_SSO=false(기본)면 X-User-Id/DEV_USER 폴백 → 동작 무변. SSO 모드 켤 때:
