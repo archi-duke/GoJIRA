@@ -50,6 +50,11 @@ const ragaasRemote = ragaasBase ? makeRemoteEntry('ragaasApp', ragaasBase) : nul
 const agentBase = remoteBaseFromEnv('REACT_APP_AGENT_PLT_APP_REMOTE');
 const agentRemote = agentBase ? makeRemoteEntry('agentApp', agentBase) : null;
 
+// 에이전트 평가 앱 — 4호 remote (A-Platform evald, eval-web). 같은 env 게이트.
+// 활성화: 컨테이너 env REACT_APP_AGENT_EVAL_APP_REMOTE. product(=URL 세그먼트=app 스코프)는 agent_eval.
+const evalBase = remoteBaseFromEnv('REACT_APP_AGENT_EVAL_APP_REMOTE');
+const evalRemote = evalBase ? makeRemoteEntry('evalApp', evalBase) : null;
+
 const appRegistry = [
   {
     key: 'map',
@@ -104,6 +109,23 @@ const appRegistry = [
         productLabel: 'Agent Platform',
         mfName: 'agentApp',
         base: agentBase,
+        titlebarAction: 'home',
+        platformMenus: ['account', 'notice'],
+      }]
+    : []),
+  // 에이전트 평가 — env 로 remote 가 지정된 경우에만 등록. 권한 AGENT_EVAL(1 보기/2 편집/3 관리).
+  ...(evalRemote
+    ? [{
+        key: 'agent_eval',
+        label: '에이전트 평가',
+        isRemote: true,
+        remote: evalRemote,
+        authCode: 'AGENT_EVAL',
+        authLevel: 1,
+        product: 'agent_eval',
+        productLabel: '에이전트 평가',
+        mfName: 'evalApp',
+        base: evalBase,
         titlebarAction: 'home',
         platformMenus: ['account', 'notice'],
       }]
