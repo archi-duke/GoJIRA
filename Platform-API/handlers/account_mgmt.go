@@ -151,6 +151,13 @@ func provisionGiteaUser(ctx context.Context, knoxID, email, fullName, existingTo
 	}
 	password := knoxID + "!2026"
 
+	// knoxId 가 Gitea 조직 이름과 같으면 사용자를 만들 수 없다(같은 이름공간).
+	// 조직을 기존 사용자로 오인해 팀에 넣거나 토큰 발급을 시도하지 않도록 건너뛴다.
+	if github.IsOrg(knoxID) {
+		log.Printf("Gitea 프로비저닝 건너뜀 (%s): 같은 이름의 Gitea 조직이 있음", knoxID)
+		return
+	}
+
 	if missing := github.CheckUsersExist([]string{knoxID}); len(missing) > 0 {
 		if err := github.CreateUser(knoxID, email, fullName, password); err != nil {
 			log.Printf("Gitea 사용자 생성 실패 (%s): %v", knoxID, err)
