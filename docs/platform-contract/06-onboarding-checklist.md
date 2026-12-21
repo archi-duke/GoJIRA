@@ -57,6 +57,7 @@
       `AGENT_PLT_APP_REMOTE=${URL_SCHEME}://${GATEWAY_HOST}:${GATEWAY_PORT}/agent_plt`
 - [x] **B3. 게이트웨이** (런타임 DNS): `/agent_plt/api/` → `agentd:7480` (SSE: `proxy_buffering off`,
       `proxy_read_timeout 3600s`), `/agent_plt/` → `agent-web:8080`, `= /agent_plt/` 302, `= /agent_plt` → 셸
+      + 관리 API `/agent_plt/admin/` → `agentd-admin:7481` (`/agent_plt` 만 strip → `/admin/…`, 2026-12-21 B1a)
 - [x] **B4.** GoJIRA compose 에는 추가 없음 — agentd/agent-web/전용 Postgres 는 A-Platform 레포 compose 가
       `container_name` 고정 + shared-net 조인으로 배포
 - [x] **B5. SERVICE_TOKEN**: agentd 는 같은 값을 `AGENTD_PLATFORM_SERVICE_TOKEN` 으로 받아
@@ -64,6 +65,7 @@
 - [x] **B6. 권한 그룹** (Platform 관리 데이터):
       - `app=agent_plt`: "agent 관리자" (AGENT=15), "agent 사용자" (AGENT=1)
       - `app=platform`: "Agent Platform 이용" (AGENT=1) — 홈 카드 노출용 보조 그룹. 셸 권한 게이트 개정 후 불필요 ([01](01-mf-host-contract.md) §2), 정리 대상
+      - `app=agent_plt`: "agent 운영자" (AGENT_OPS=1) — 플랫폼 운영자(tenant 전체 멈춤·풀기, B1a)
       - 에이전트별 사용 권한은 agentd 가 에이전트의 `access_code` 와 `app=agent_plt` authority 를 비교 (예: AGT_TEST≥1)
 - [x] **C 검증** (A-Platform 측, mock SSO): 관리자/일반/권한 없음 3종 — 홈 카드, `/agent_plt` 딥링크, remote 로드,
       SSE, 메뉴별 권한, 운영 API 403 확인
