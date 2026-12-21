@@ -2,6 +2,7 @@
 
 > 새 제품(예: RAGaaS)이 플랫폼에 합류할 때 양쪽이 수행하는 작업 목록. 순서대로.
 > `<app>` = 제품명 소문자 (예: `ragaas`), `<App>` = camelCase 컨테이너명 (예: `ragaasApp`).
+> `<app>` 은 registry `product` 값이며 URL 경로·앱 스코프(`?app=`)와 같은 값이다 ([01](01-mf-host-contract.md) §2).
 
 ## A. 제품 팀 (remote 쪽)
 
@@ -45,6 +46,27 @@
 > **RAGaaS 쪽 전달사항 (검증 중 발견)**: `ragaas-frontend` 컨테이너가 shared-net 에 미조인 상태 —
 > compose 의 frontend 서비스에 `networks: [default, shared-net]` 추가해야 `/ragaas/` 프록시가 도달함
 > (backend 는 이미 조인되어 `/ragaas/api/` 관통 확인됨).
+
+## B-3호. 플랫폼 팀 — Agent Platform(agent_plt) 대응 상태 (2026-12-21, GoJIRA PR #148)
+
+- [x] **B1. registry**: product/key `agent_plt`, remote `agentApp`, `./App`, 라벨 "Agent Platform",
+      `authCode: 'AGENT'`, `authLevel: 1`, env 게이트 `REACT_APP_AGENT_PLT_APP_REMOTE`.
+      메뉴(대화 `chat` / 운영 `ops`, ops 는 AGENT≥15)는 remote `./manifest` 가 제공
+- [x] **B2. remote URL env**: compose `x-react-env` 의 `REACT_APP_AGENT_PLT_APP_REMOTE: "${AGENT_PLT_APP_REMOTE:-}"`
+      + platform-app entrypoint 직렬화. 활성화 = deploy/.env 에
+      `AGENT_PLT_APP_REMOTE=${URL_SCHEME}://${GATEWAY_HOST}:${GATEWAY_PORT}/agent_plt`
+- [x] **B3. 게이트웨이** (런타임 DNS): `/agent_plt/api/` → `agentd:7480` (SSE: `proxy_buffering off`,
+      `proxy_read_timeout 3600s`), `/agent_plt/` → `agent-web:8080`, `= /agent_plt/` 302, `= /agent_plt` → 셸
+- [x] **B4.** GoJIRA compose 에는 추가 없음 — agentd/agent-web/전용 Postgres 는 A-Platform 레포 compose 가
+      `container_name` 고정 + shared-net 조인으로 배포
+- [x] **B5. SERVICE_TOKEN**: agentd 는 같은 값을 `AGENTD_PLATFORM_SERVICE_TOKEN` 으로 받아
+      `GET /Account/me?app=agent_plt` 를 `X-Service-Token` + `X-User-Id` 로 호출 (관리자 판정)
+- [x] **B6. 권한 그룹** (Platform 관리 데이터):
+      - `app=agent_plt`: "agent 관리자" (AGENT=15), "agent 사용자" (AGENT=1)
+      - `app=platform`: "Agent Platform 이용" (AGENT=1) — 홈 카드 노출용 보조 그룹 ([01](01-mf-host-contract.md) §2 권한 게이트 판정 규칙)
+      - 에이전트별 사용 권한은 agentd 가 에이전트의 `access_code` 와 `app=agent_plt` authority 를 비교 (예: AGT_TEST≥1)
+- [x] **C 검증** (A-Platform 측, mock SSO): 관리자/일반/권한 없음 3종 — 홈 카드, `/agent_plt` 딥링크, remote 로드,
+      SSE, 메뉴별 권한, 운영 API 403 확인
 
 ## C. 합류 검증 (완료 판정)
 
