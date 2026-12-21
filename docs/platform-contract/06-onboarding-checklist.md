@@ -63,7 +63,7 @@
       `GET /Account/me?app=agent_plt` 를 `X-Service-Token` + `X-User-Id` 로 호출 (관리자 판정)
 - [x] **B6. 권한 그룹** (Platform 관리 데이터):
       - `app=agent_plt`: "agent 관리자" (AGENT=15), "agent 사용자" (AGENT=1)
-      - `app=platform`: "Agent Platform 이용" (AGENT=1) — 홈 카드 노출용 보조 그룹 ([01](01-mf-host-contract.md) §2 권한 게이트 판정 규칙)
+      - `app=platform`: "Agent Platform 이용" (AGENT=1) — 홈 카드 노출용 보조 그룹. 셸 권한 게이트 개정 후 불필요 ([01](01-mf-host-contract.md) §2), 정리 대상
       - 에이전트별 사용 권한은 agentd 가 에이전트의 `access_code` 와 `app=agent_plt` authority 를 비교 (예: AGT_TEST≥1)
 - [x] **C 검증** (A-Platform 측, mock SSO): 관리자/일반/권한 없음 3종 — 홈 카드, `/agent_plt` 딥링크, remote 로드,
       SSE, 메뉴별 권한, 운영 API 403 확인
