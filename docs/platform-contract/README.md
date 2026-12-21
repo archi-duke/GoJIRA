@@ -1,6 +1,6 @@
 # 플랫폼 통합 계약 (Platform Integration Contract)
 
-> **대상 독자**: Platform-App(셸)에 remote 로 합류하는 모든 제품 팀 — 1호 GoJIRA-App, 2호 RAGaaS.
+> **대상 독자**: Platform-App(셸)에 remote 로 합류하는 모든 제품 팀 — 1호 GoJIRA-App, 2호 RAGaaS, 3호 Agent Platform.
 > **지위**: 이 폴더의 문서가 셸↔제품 간 **유일한 통합 계약**이다. 코드가 문서와 다르면 문서가 우선하며, 코드를 고친다.
 > **버전**: v1.0-draft (2026-07-06) — Duke 승인(머지) 시 v1.0 확정.
 
@@ -11,6 +11,7 @@ Platform-App 은 여러 제품을 담는 **MFE 셸(shell)** 이고, 각 제품 �
 
 - 1호 remote: GoJIRA-App (React, Go 백엔드)
 - 2호 remote: RAGaaS (React 프론트, **파이썬 백엔드**) — 이 계약을 그대로 구현해서 붙는다.
+- 3호 remote: Agent Platform (product `agent_plt`, remote `agentApp`, 백엔드 agentd) — 2026-12-21 합류 ([06](06-onboarding-checklist.md) §B-3호).
 
 백엔드가 언어별(Go/파이썬)로 갈리므로 **백엔드 계약은 언어중립 스펙**(HTTP/헤더/ENV 규약)으로만 정의한다. 코드 공유를 전제하지 않는다.
 
@@ -42,7 +43,7 @@ Platform-App 은 여러 제품을 담는 **MFE 셸(shell)** 이고, 각 제품 �
 | 용어 | 정의 |
 |------|------|
 | **셸(shell) / 호스트** | Platform-App. 타이틀바·네비게이션·인증·공지를 소유하고 remote 를 로드하는 컨테이너 |
-| **remote / 제품 앱** | MF 로 셸에 로드되는 제품 프론트엔드 (GoJIRA-App, RAGaaS-App) |
+| **remote / 제품 앱** | MF 로 셸에 로드되는 제품 프론트엔드 (GoJIRA-App, RAGaaS-App, agentApp) |
 | **standalone 모드** | remote 를 셸 없이 자기 포트로 단독 실행하는 개발/비상 모드. 계약상 지원 의무 |
 | **게이트웨이** | deploy 의 nginx 단일 진입점. 경로 프리픽스로 각 앱/API 라우팅 ([05](05-backend-contract.md) §4) |
 | **런타임 env** | 컨테이너 기동 시 entrypoint 가 생성하는 `env.js` → `window._env_` ([05](05-backend-contract.md) §5) |

@@ -8,9 +8,9 @@
 | 항목 | 규약 | 예 |
 |------|------|----|
 | 호스트 컨테이너 이름 | `platformApp` (고정) | — |
-| remote 컨테이너 이름 | `<제품명 camelCase>App` | `gojiraApp`, `ragaasApp` |
+| remote 컨테이너 이름 | `<제품명 camelCase>App` | `gojiraApp`, `ragaasApp` (예외: Agent Platform 은 product `agent_plt` 에 `agentApp`) |
 | remote 엔트리 파일 | `remoteEntry.js` (앱 웹루트 직하) | `http://…/ragaas/remoteEntry.js` |
-| 게이트웨이 경로 | `/<제품명>/` — 프론트, `/<제품명>/api/…` — 백엔드 ([05](05-backend-contract.md) §4) | `/gojira/`, `/ragaas/` |
+| 게이트웨이 경로 | `/<제품명>/` — 프론트, `/<제품명>/api/…` — 백엔드 ([05](05-backend-contract.md) §4) | `/gojira/`, `/ragaas/`, `/agent_plt/` |
 | 런타임 env 키 | `REACT_APP_<제품명 대문자>_APP_REMOTE` | `REACT_APP_RAGAAS_APP_REMOTE` |
 
 > env 키의 `REACT_APP_` 접두사는 CRA 잔재지만 **런타임 env(window._env_) 조회는 접두사 무관**하므로
@@ -101,6 +101,29 @@ interface RemoteAppProps {
   remote 의 새로고침 복원(자기 세션키 사용)은 내부 구현으로 허용 — 복원 후 마운트 보고(onNavigate)로 셸과 동기화.
 - **셸 URL**: 셸이 탭 수준 딥링크(`/account` 등, history API)를 소유한다. remote 내부 페이지는 URL 에 반영하지
   않는다 — remote 별 딥링크가 필요해지면 `basePath` 계약으로 확장.
+
+### 제품 키 = URL 세그먼트 = 앱 스코프 (2026-12-21 명문화)
+
+registry 의 `product` 값 하나가 세 가지를 동시에 정한다 — 셋을 따로 정할 수 없다:
+
+1. 셸 딥링크 경로 `/<product>` 와 게이트웨이 프리픽스 `/<product>/`, `/<product>/api/`
+2. 앱 스코프 — 셸은 `/<product>` 진입 시 `GET /Account/me?app=<product>` 로 authority 를 조회한다
+3. Account/Notice 데이터 분리 키 (`AuthGroup.app`, `Notice.app`, [05](05-backend-contract.md) §5.5)
+
+제품 백엔드가 Platform-API 를 호출할 때도 같은 값(`?app=<product>`)을 써야 한다.
+예: Agent Platform 은 product `agent_plt` → 경로 `/agent_plt`, 그룹 `app=agent_plt`, agentd 도 `app=agent_plt`.
+
+### 권한 게이트 판정 규칙 (현재 셸 동작)
+
+| 위치 | 판정에 쓰는 authority | 동작 |
+|------|------------------------|------|
+| 플랫폼 홈(`/`) 제품 카드 | **platform 스코프** (`app=platform`) | registry `authCode/authLevel` 미달이면 카드 숨김 |
+| 제품 스코프(`/<product>`) 진입 | — | 셸은 registry `authCode` 로 **막지 않는다** — remote 가 렌더된다 |
+| 제품 스코프 타이틀바 메뉴 | 그 제품 스코프 (`app=<product>`) | remote `./manifest` 의 메뉴별 `authCode/authLevel` 로 필터 |
+
+따라서 현재는 (a) 홈 카드를 보일 사람에게 platform 스코프에도 같은 권한 코드를 주고,
+(b) 실제 접근 차단은 **제품 백엔드가 `/Account/me?app=<product>` 로 직접** 수행해야 한다 (Agent Platform 이 이 방식).
+셸이 제품 스코프 authority 로 카드·진입을 판정하도록 바꾸는 개선은 별도 PR 로 진행한다.
 
 ## 3. 셸이 remote 에 노출하는 것 (호스트 expose — MF 2.0 양방향)
 
