@@ -70,6 +70,22 @@
 - [x] **C 검증** (A-Platform 측, mock SSO): 관리자/일반/권한 없음 3종 — 홈 카드, `/agent_plt` 딥링크, remote 로드,
       SSE, 메뉴별 권한, 운영 API 403 확인
 
+## B-4호. 플랫폼 팀 — 에이전트 평가(agent_eval) 대응 상태 (2026-12-21)
+
+설계: agent-platform `docs/design/eval-service.md` (결정 D6). 백엔드 evald·DB(agent_eval)는 A-Platform compose(`--profile eval`)가 배포.
+
+- [x] **B1. registry**: product/key `agent_eval`, remote `evalApp`, `./App`, 라벨 "에이전트 평가",
+      `authCode: 'AGENT_EVAL'`, `authLevel: 1`, env 게이트 `REACT_APP_AGENT_EVAL_APP_REMOTE`
+- [x] **B2. remote URL env**: compose `REACT_APP_AGENT_EVAL_APP_REMOTE: "${AGENT_EVAL_APP_REMOTE:-}"` + entrypoint 직렬화.
+      eval-web 배포 후 deploy/.env 에 `AGENT_EVAL_APP_REMOTE=${URL_SCHEME}://${GATEWAY_HOST}:${GATEWAY_PORT}/agent_eval`
+- [x] **B3. 게이트웨이** (런타임 DNS): `/agent_eval/api/` → `evald:7490` (`/agent_eval` 만 strip → `/api/…`, SSE 대비 버퍼링 끔),
+      `/agent_eval/` → `eval-web:8080`, `= /agent_eval/` 302, `= /agent_eval` → 셸. 미배포 경로는 502
+- [x] **B4.** GoJIRA compose 추가 없음 — evald/eval-web 은 `container_name` 고정 + shared-net 조인
+- [x] **B5. 인증**: agentd 와 같음 — SSO introspect + SERVICE_TOKEN 으로 `GET /Account/me?app=agent_eval`
+- [x] **B6. 권한 그룹** (`app=agent_eval`, code `AGENT_EVAL`; 셸 판정은 `>=` 비교):
+      "평가 보기" (1), "평가 편집" (2: 평가 세트·rubric·실행), "평가 관리" (3: project·대상). duke.kimm = 관리(3)
+- [ ] **C 검증**: eval-web(remote) 배포 후 A-Platform 측에서
+
 ## C. 합류 검증 (완료 판정)
 
 - [ ] **C1.** 게이트웨이 경유로 셸 접속 → 신규 탭 표시(권한 필터 동작) → 탭 클릭 시 remote 로드
