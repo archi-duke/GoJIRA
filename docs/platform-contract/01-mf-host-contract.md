@@ -113,17 +113,19 @@ registry 의 `product` 값 하나가 세 가지를 동시에 정한다 — 셋�
 제품 백엔드가 Platform-API 를 호출할 때도 같은 값(`?app=<product>`)을 써야 한다.
 예: Agent Platform 은 product `agent_plt` → 경로 `/agent_plt`, 그룹 `app=agent_plt`, agentd 도 `app=agent_plt`.
 
-### 권한 게이트 판정 규칙 (현재 셸 동작)
+### 권한 게이트 판정 규칙 (2026-12-21 개정)
+
+registry 항목에 `authCode/authLevel` 이 있으면 셸은 **그 제품 스코프**(`app=<product>`)의 authority 로 판정한다.
 
 | 위치 | 판정에 쓰는 authority | 동작 |
 |------|------------------------|------|
-| 플랫폼 홈(`/`) 제품 카드 | **platform 스코프** (`app=platform`) | registry `authCode/authLevel` 미달이면 카드 숨김 |
-| 제품 스코프(`/<product>`) 진입 | — | 셸은 registry `authCode` 로 **막지 않는다** — remote 가 렌더된다 |
-| 제품 스코프 타이틀바 메뉴 | 그 제품 스코프 (`app=<product>`) | remote `./manifest` 의 메뉴별 `authCode/authLevel` 로 필터 |
+| 플랫폼 홈(`/`) 제품 카드 | 그 제품 스코프 (`/Account/me?app=<product>`, authCode 있는 제품만 조회) | 미달이면 카드 숨김 |
+| 제품 스코프(`/<product>`) 진입 | 그 제품 스코프 | 판정 전 "권한 확인 중", 미달이면 "권한 없음" 안내 — **remote(remoteEntry/manifest)를 연결하지 않는다** |
+| 제품 스코프 타이틀바 메뉴 | 그 제품 스코프 | remote `./manifest` 의 메뉴별 `authCode/authLevel` 로 필터 |
 
-따라서 현재는 (a) 홈 카드를 보일 사람에게 platform 스코프에도 같은 권한 코드를 주고,
-(b) 실제 접근 차단은 **제품 백엔드가 `/Account/me?app=<product>` 로 직접** 수행해야 한다 (Agent Platform 이 이 방식).
-셸이 제품 스코프 authority 로 카드·진입을 판정하도록 바꾸는 개선은 별도 PR 로 진행한다.
+- `authCode: null` 제품(GoJIRA, RAGaaS)은 종전대로 전체 노출.
+- 셸 게이트는 UX 차단이다. **제품 백엔드는 여전히 `/Account/me?app=<product>` 로 자체 인가해야 한다** (직접 API 호출 방어).
+- 개정 전에는 홈 카드가 platform 스코프 authority 로 판정돼, 카드 노출용 보조 그룹(platform 스코프에 같은 코드)이 필요했다. 개정 후에는 불필요하다.
 
 ## 3. 셸이 remote 에 노출하는 것 (호스트 expose — MF 2.0 양방향)
 

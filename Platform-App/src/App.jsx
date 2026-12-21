@@ -62,9 +62,17 @@ const pageFromPath = () => {
   return PLATFORM_PAGES.includes(seg) ? seg : 'home';
 };
 
+// authority 맵이 authCode 를 level 이상 갖는지. 맵이 아직 없으면(null/undefined) false.
+const hasAuth = (auth, code, level) => !!auth && (auth[code] || 0) >= (level || 0);
+
 function App() {
   const [user, setUser] = useState(() => getAuthUser());
   const [authority, setAuthority] = useState(null);
+  // authority 가 어느 스코프에서 조회된 값인지 — 스코프 전환 직후 이전 스코프 값으로
+  // 제품 권한 게이트를 판정하지 않도록 구분한다.
+  const [authorityScope, setAuthorityScope] = useState(null);
+  // 플랫폼 홈 카드 판정용 — authCode 가 있는 제품별 자기 스코프 authority { product: {...} }.
+  const [productAuthorities, setProductAuthorities] = useState({});
   const [page, setPage] = useState(pageFromPath);
   // 브랜디드 스코프 (D5) — 'platform' | product 키. URL 이 진실 (popstate 로 동기화).
   const [scope, setScope] = useState(scopeFromPath);
@@ -79,10 +87,15 @@ function App() {
     if (manifests[scope]) return; // 이미 적재됨
     const entry = appRegistry.find((a) => a.product === scope);
     if (!entry) return;
+    // 권한 게이트 제품은 그 스코프 authority 확정 + 통과 후에만 remote 를 연결한다.
+    if (entry.authCode) {
+      if (authorityScope !== scope) return;
+      if (!hasAuth(authority, entry.authCode, entry.authLevel)) return;
+    }
     loadAppManifest(entry).then((m) => {
       if (m) setManifests((prev) => ({ ...prev, [scope]: m }));
     });
-  }, [scope]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [scope, authorityScope]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 브라우저 탭 제목 = 현재 스코프 브랜드
   useEffect(() => {
@@ -170,6 +183,7 @@ function App() {
       .then(r => r.json())
       .then(data => {
         setAuthority(data.authority || {});
+        setAuthorityScope(scope);
         // 마스터 그룹이면 (이 스코프의) 전체 사용자 목록 로드 — platform 스코프는 전체
         // 사용자 전환이 가능해야 하므로 app=all 로 조회한다(D9, 다른 앱 스코프는 기존대로).
         if ((data.authority?.USR || 0) >= 15 || config.DEV_USER_SWITCH) {
@@ -181,7 +195,23 @@ function App() {
           setAllUsers([]);
         }
       })
-      .catch(() => setAuthority({}));
+      .catch(() => { setAuthority({}); setAuthorityScope(scope); });
+  }, [user, scope]);
+
+  // 플랫폼 홈 카드 판정 — 제품 카드는 platform 스코프가 아니라 **그 제품 스코프**의
+  // authority 로 판정한다 (계약 01 §2 권한 게이트). authCode 가 있는 제품만 조회한다.
+  // /Account/me 는 데이터 조회일 뿐 remote 연결(remoteEntry fetch)은 일으키지 않는다 (D6 유지).
+  useEffect(() => {
+    if (scope !== 'platform') return;
+    if (!user || user === '__pending__') return;
+    const gated = appRegistry.filter((a) => a.product && a.authCode);
+    if (gated.length === 0) return;
+    Promise.all(gated.map((a) =>
+      authFetch(`${API_BASE}/Account/me?knoxId=${encodeURIComponent(user)}&app=${encodeURIComponent(a.product)}`)
+        .then((r) => r.json())
+        .then((d) => [a.product, d.authority || {}])
+        .catch(() => [a.product, {}])
+    )).then((pairs) => setProductAuthorities(Object.fromEntries(pairs)));
   }, [user, scope]);
 
   // 접속 시 미읽은 알림 확인 (반려 등)
@@ -388,7 +418,16 @@ function App() {
   // 플랫폼 스코프 기본( page==='home' )은 제품 링크 목록 — remote 를 전혀 연결하지 않는다 (D6).
   // 메뉴 키는 page prop 으로 remote 에 전달.
   let content;
-  if (scopeApp && !PLATFORM_PAGES.includes(page)) {
+  // 제품 스코프 진입 권한 게이트 — registry authCode 가 있으면 그 스코프 authority 로 판정.
+  // 판정 전/미달이면 remote 를 연결하지 않는다 (getComponent 가 remoteEntry 를 로드하므로).
+  const scopeAuthReady = authorityScope === scope && authority !== null;
+  const scopeDenied = !!(scopeApp && scopeApp.authCode && scopeAuthReady
+    && !hasAuth(authority, scopeApp.authCode, scopeApp.authLevel));
+  if (scopeApp && !PLATFORM_PAGES.includes(page) && scopeApp.authCode && !scopeAuthReady) {
+    content = <div className="app-placeholder">권한 확인 중...</div>;
+  } else if (scopeApp && !PLATFORM_PAGES.includes(page) && scopeDenied) {
+    content = <div className="app-placeholder">{brandName} 을(를) 사용할 권한이 없습니다. 관리자에게 권한을 요청하세요.</div>;
+  } else if (scopeApp && !PLATFORM_PAGES.includes(page)) {
     const AppComponent = scopeApp.remote?.getComponent();
     content = AppComponent ? (
       <RemoteErrorBoundary label={brandName}>
@@ -408,7 +447,7 @@ function App() {
     content = <DocManager user={user} />;
   } else if (scope === 'platform') {
     const products = appRegistry.filter(a => a.product && (
-      !a.authCode || (authority && (authority[a.authCode] || 0) >= a.authLevel)
+      !a.authCode || hasAuth(productAuthorities[a.product], a.authCode, a.authLevel)
     ));
     content = (
       <div className="app-home">
