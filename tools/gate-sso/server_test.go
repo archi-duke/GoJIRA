@@ -13,6 +13,7 @@ import (
 )
 
 const client = "https://ext.example/01/"
+const secret = "0123456789abcdef0123456789abcdef-test"
 
 func newTest(t *testing.T, trust bool) (*Server, *time.Time) {
 	t.Helper()
@@ -20,6 +21,7 @@ func newTest(t *testing.T, trust bool) (*Server, *time.Time) {
 		TrustGateHeader: trust,
 		UserMap:         map[string]string{"Alice@Example.com": "alice.k"},
 		AllowedClients:  []string{client},
+		ProxySecret:     secret,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -29,13 +31,24 @@ func newTest(t *testing.T, trust bool) (*Server, *time.Time) {
 	return s, &now
 }
 
+// do 는 Caddy 를 거친 공개 리스너 요청을 흉내 낸다 (프록시 비밀이 붙음). hdr 로 덮어쓸 수 있다.
 func do(s *Server, path string, hdr map[string]string) *httptest.ResponseRecorder {
+	h := map[string]string{ProxySecretHeader: secret}
+	for k, v := range hdr {
+		h[k] = v
+	}
+	return serve(s.PublicHandler(), path, h)
+}
+
+func serve(handler http.Handler, path string, hdr map[string]string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodGet, path, nil)
 	for k, v := range hdr {
-		req.Header.Set(k, v)
+		if v != "" {
+			req.Header.Set(k, v)
+		}
 	}
 	rec := httptest.NewRecorder()
-	s.Handler().ServeHTTP(rec, req)
+	handler.ServeHTTP(rec, req)
 	return rec
 }
 
@@ -184,11 +197,13 @@ func TestLogout(t *testing.T) {
 
 func TestConfigValidation(t *testing.T) {
 	bad := []Config{
-		{TrustGateHeader: true, AllowedClients: []string{client}},                                  // 매핑 없음
-		{TrustGateHeader: true, UserMap: map[string]string{"a": "b"}},                              // client 없음
-		{UserMap: map[string]string{"a": "b"}, AllowedClients: []string{"https://x/01/?a=1"}},      // 쿼리
-		{UserMap: map[string]string{"a": "b"}, AllowedClients: []string{"/01/"}},                   // 상대 경로
-		{UserMap: map[string]string{"a": "b"}, AllowedClients: []string{"javascript:alert(1)//x"}}, // 이상한 scheme
+		{TrustGateHeader: true, AllowedClients: []string{client}, ProxySecret: secret},                                        // 매핑 없음
+		{TrustGateHeader: true, UserMap: map[string]string{"a": "b"}, ProxySecret: secret},                                    // client 없음
+		{TrustGateHeader: true, UserMap: map[string]string{"a": "b"}, AllowedClients: []string{client}},                       // 비밀 없음
+		{TrustGateHeader: true, UserMap: map[string]string{"a": "b"}, AllowedClients: []string{client}, ProxySecret: "short"}, // 비밀 짧음
+		{UserMap: map[string]string{"a": "b"}, AllowedClients: []string{"https://x/01/?a=1"}},                                 // 쿼리
+		{UserMap: map[string]string{"a": "b"}, AllowedClients: []string{"/01/"}},                                              // 상대 경로
+		{UserMap: map[string]string{"a": "b"}, AllowedClients: []string{"javascript:alert(1)//x"}},                            // 이상한 scheme
 	}
 	for i, c := range bad {
 		if _, err := NewServer(c); err == nil {
@@ -226,5 +241,51 @@ func TestUserMapFile(t *testing.T) {
 		return map[string]string{"GATE_SSO_USER_MAP_FILE": p}[k]
 	}); err == nil {
 		t.Fatal("잘못된 줄이 통과")
+	}
+}
+
+// 내부 리스너(shared-net)는 introspect·healthz 만. 로그인·교환·로그아웃은 404.
+func TestInternalListenerOnlyIntrospect(t *testing.T) {
+	s, _ := newTest(t, true)
+	in := s.InternalHandler()
+	hdr := map[string]string{"X-Gate-User": "alice@example.com", ProxySecretHeader: secret}
+	for _, p := range []string{loginPath(client), "/Account/exchange?code=x", "/Account/Logout?token=x", "/"} {
+		if rec := serve(in, p, hdr); rec.Code != http.StatusNotFound {
+			t.Errorf("내부 리스너 %s: 404 기대, %d", p, rec.Code)
+		}
+	}
+	// 공개 쪽에서 받은 세션을 내부 introspect 로 확인할 수 있어야 한다
+	_, tok := exchange(s, codeFrom(t, do(s, loginPath(client), map[string]string{"X-Gate-User": "alice@example.com"})))
+	rec := serve(in, "/Account/introspect?token="+tok, nil)
+	var d map[string]string
+	_ = json.Unmarshal(rec.Body.Bytes(), &d)
+	if rec.Code != http.StatusOK || d["loginid"] != "alice.k" {
+		t.Fatalf("내부 introspect %d %v", rec.Code, d)
+	}
+	if rec := serve(in, "/healthz", nil); rec.Code != http.StatusOK {
+		t.Fatalf("내부 healthz %d", rec.Code)
+	}
+}
+
+// 공개 리스너라도 프록시 비밀이 없거나 틀리면(= Caddy 를 거치지 않은 shared-net 컨테이너) 로그인 403.
+func TestLoginRequiresProxySecret(t *testing.T) {
+	s, _ := newTest(t, true)
+	for name, v := range map[string]string{"없음": "", "틀림": "wrong-wrong-wrong-wrong-wrong-wrong-wrong", "앞부분만": secret[:20]} {
+		rec := serve(s.PublicHandler(), loginPath(client), map[string]string{"X-Gate-User": "alice@example.com", ProxySecretHeader: v})
+		if rec.Code != http.StatusForbidden {
+			t.Errorf("비밀 %s: 403 기대, %d", name, rec.Code)
+		}
+		if loc := rec.Header().Get("Location"); loc != "" {
+			t.Errorf("비밀 %s: code 가 새어 나감 %s", name, loc)
+		}
+	}
+}
+
+func TestProxySecretFromEnv(t *testing.T) {
+	cfg, _ := configFromEnv(func(k string) string {
+		return map[string]string{"GATE_SSO_PROXY_SECRET": "  " + secret + "  "}[k]
+	})
+	if cfg.ProxySecret != secret {
+		t.Fatalf("env 비밀 %q", cfg.ProxySecret)
 	}
 }

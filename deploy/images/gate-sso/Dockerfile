@@ -12,5 +12,6 @@ RUN GOWORK=off CGO_ENABLED=0 GOOS=linux go test ./... && \
 FROM gojira/build-cache-alpine:latest
 COPY --from=builder /out/gate-sso /usr/local/bin/gate-sso
 USER nobody
-EXPOSE 8080
+# 8080 공개(Caddy 전용, 127.0.0.1 publish) / 8081 내부(shared-net 백엔드 introspect)
+EXPOSE 8080 8081
 ENTRYPOINT ["/usr/local/bin/gate-sso"]

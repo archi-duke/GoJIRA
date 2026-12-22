@@ -9,10 +9,15 @@
 //   - 사내 배포에는 이 서버가 없다. 이 헤더를 지워 줄 프록시가 앞에 있을 때만 켠다.
 //   - mock SSO 와 달리 ?user= 오버라이드, 관대 모드, 기본 사용자 폴백이 없다.
 //   - 매핑표(gate 신원 → loginid)에 없는 신원은 403. client 는 허용 목록과 정확히 같아야 한다.
+//   - 리스너가 둘이다. 공개(Caddy 전용)에는 ADFSLogin·exchange·introspect·Logout,
+//     내부(shared-net 의 백엔드용)에는 introspect·healthz 만 있다.
+//   - 도커 안에서는 포트를 나눠도 같은 망의 컨테이너가 공개 포트에 직접 닿을 수 있다.
+//     그래서 ADFSLogin 은 Caddy 만 아는 프록시 비밀(X-Gate-Proxy-Secret)이 맞을 때만 받는다.
 package main
 
 import (
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -31,7 +36,14 @@ type Config struct {
 	AllowedClients  []string          // ADFSLogin/Logout client 허용 목록(정확히 일치)
 	CodeTTL         time.Duration     // 기본 60s
 	SessionTTL      time.Duration     // 기본 8h (셸 SSO_SESSION 쿠키와 같음)
+	// ProxySecret 은 앞단 프록시(Caddy)만 아는 값. ADFSLogin 요청의 X-Gate-Proxy-Secret 과 같아야 한다.
+	// 헤더 신뢰가 켜져 있으면 32자 이상 필수.
+	ProxySecret string
 }
+
+// ProxySecretHeader 는 Caddy 가 gate-sso 로 넘길 때만 붙이는 헤더 (바깥 요청의 같은 헤더는 Caddy 가 먼저 지운다).
+const ProxySecretHeader = "X-Gate-Proxy-Secret"
+const minProxySecretLen = 32
 
 type entry struct {
 	user string
@@ -80,6 +92,9 @@ func (c Config) Validate() error {
 	if len(c.AllowedClients) == 0 {
 		return errors.New("헤더 신뢰가 켜져 있으면 허용 client 가 있어야 함")
 	}
+	if len(c.ProxySecret) < minProxySecretLen {
+		return errors.New("헤더 신뢰가 켜져 있으면 프록시 비밀(32자 이상)이 있어야 함")
+	}
 	return nil
 }
 
@@ -114,13 +129,24 @@ func randomToken() string {
 	return hex.EncodeToString(b)
 }
 
-func (s *Server) Handler() http.Handler {
+func healthz(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) }
+
+// PublicHandler 는 공개 리스너용 (Caddy 전용, 호스트 127.0.0.1 에만 publish).
+func (s *Server) PublicHandler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/Account/ADFSLogin", s.login)
 	mux.HandleFunc("/Account/exchange", s.exchange)
 	mux.HandleFunc("/Account/introspect", s.introspect)
 	mux.HandleFunc("/Account/Logout", s.logout)
-	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
+	mux.HandleFunc("/healthz", healthz)
+	return s.cors(mux)
+}
+
+// InternalHandler 는 내부 리스너용 (shared-net 의 백엔드 introspect). 로그인·교환은 없다(404).
+func (s *Server) InternalHandler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/Account/introspect", s.introspect)
+	mux.HandleFunc("/healthz", healthz)
 	return s.cors(mux)
 }
 
@@ -156,6 +182,11 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	if !s.cfg.TrustGateHeader {
 		http.Error(w, "gate 신원 헤더 신뢰가 꺼져 있음", http.StatusForbidden)
+		return
+	}
+	if got := r.Header.Get(ProxySecretHeader); subtle.ConstantTimeCompare([]byte(got), []byte(s.cfg.ProxySecret)) != 1 {
+		log.Printf("ADFSLogin 거절: 프록시 비밀 불일치 (앞단 프록시를 거치지 않은 요청)")
+		http.Error(w, "허용되지 않은 경로", http.StatusForbidden)
 		return
 	}
 	client := r.URL.Query().Get("client")
