@@ -5,9 +5,9 @@
 ## 구조
 ```
 브라우저 ─ https://<외부>/01/… ─ Caddy ─┬─ forward_auth → atalk auth-gate (앞단 로그인, X-Gate-User)
-                                       ├─ /01/sso/* → gate-sso (SSO 계약 2.0.0, 이 폴더의 override 가 띄움)
+                                       ├─ /01/sso/* → gate-sso 공개 :8080 (+프록시 비밀, SSO 계약 2.0.0)
                                        └─ /01/*     → gateway :44300 (/01 을 떼고, 경로 규칙 그대로)
-백엔드(Platform-API·GoJIRA-API·agentd·evald·RAGaaS) ─ introspect → gate-sso:8080 (도커 망)
+백엔드(Platform-API·GoJIRA-API·agentd·evald·RAGaaS) ─ introspect → gate-sso 내부 :8081 (도커 망, introspect 만)
 ```
 - 셸과 백엔드는 `USE_SSO=true`로 코드 변경 없이 gate-sso를 SSO로 쓴다. mock SSO는 쓰지 않는다.
 - gate 헤더를 믿는 곳은 gate-sso 한 곳뿐이다(`tools/gate-sso/README.md`).
@@ -34,7 +34,8 @@ docker compose restart gateway   # 재생성된 upstream IP 캐시 갱신
 - 다른 스택도 같이 바꿔야 한다. 각 스택의 외부 설정에서 다음을 맞춘다.
   - agent-platform(agentd·agentd-admin·evald, web·eval-web `VITE_BASE=/01/<제품>/`)
   - RAGaaS(frontend `VITE_BASE=/01/ragaas/`, RAGaaS#83, backend SSO)
-  - SSO 주소는 `SSO_INTROSPECT_URL=http://gate-sso:8080`(또는 각자의 SSO 주소 설정).
+  - SSO 주소는 `SSO_INTROSPECT_URL=http://gate-sso:8081`(내부 리스너, 또는 각자의 SSO 주소 설정).
+- Caddy 프로세스 env에 `GATE_SSO_PROXY_SECRET`(= `.env.external`과 같은 값)을 넣는다. 없으면 로그인이 403이다.
 
 ## 되돌리기 (사내/루트 모드)
 ```
