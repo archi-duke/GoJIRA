@@ -26,6 +26,8 @@ x-ext-react-env: &ext-react-env
   REACT_APP_AGENT_PLT_APP_REMOTE: "${EXT_ORIGIN}/agent_plt"
   REACT_APP_AGENT_EVAL_APP_REMOTE: "${EXT_ORIGIN}/agent_eval"
   REACT_APP_ROUTE_ALIASES: "${EXT_ROUTE_ALIASES:?required}"
+  # 첫 화면 카드 제목·부제 (선택, 빈값이면 제품 등록 이름 그대로)
+  REACT_APP_HOME_CARDS: "${EXT_HOME_CARDS:-}"
 
 services:
   platform-app:

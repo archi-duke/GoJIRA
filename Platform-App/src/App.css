@@ -151,6 +151,14 @@
 .app-home-card-label {
   font-size: 13px;
   font-weight: 600;
+  text-align: center;
+}
+/* 카드 부제 (REACT_APP_HOME_CARDS 의 '|' 뒤) — 설정이 있을 때만 그려진다 */
+.app-home-card-sub {
+  margin-top: -8px; /* 카드 gap(10px)을 줄여 제목 바로 아래에 붙임 */
+  font-size: 11px;
+  color: #888;
+  text-align: center;
 }
 
 .app-body {

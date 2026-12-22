@@ -15,6 +15,7 @@ import { detectLauncher, requestChat, chatAgentOf } from '@platform/web-ui/runti
 import { authFetch, __setSession } from './platform/auth';
 import { stripBase, withBase, ssoClient, COOKIE_PATH, publicUrl } from './platform/basePath';
 import { keyFromSeg, pathFromKey } from './platform/routeAlias';
+import { cardText } from './platform/homeCards';
 import './App.css';
 
 const API_BASE = config.API_BASE;
@@ -455,14 +456,18 @@ function App() {
     content = (
       <div className="app-home">
         <div className="app-home-grid">
-          {products.map(p => (
-            <a key={p.product} className="app-home-card" href={withBase(pathFromKey(p.product))}>
-              {p.localIcon
-                ? <span className="app-home-card-icon"><img src={p.localIcon} alt={p.productLabel || p.label} /></span>
-                : <span className="app-home-card-badge">{(p.productLabel || p.label || '?')[0]}</span>}
-              <span className="app-home-card-label">{p.productLabel || p.label}</span>
-            </a>
-          ))}
+          {products.map(p => {
+            const { title, subtitle } = cardText(p);
+            return (
+              <a key={p.product} className="app-home-card" href={withBase(pathFromKey(p.product))}>
+                {p.localIcon
+                  ? <span className="app-home-card-icon"><img src={p.localIcon} alt={title} /></span>
+                  : <span className="app-home-card-badge">{(title || '?')[0]}</span>}
+                <span className="app-home-card-label">{title}</span>
+                {subtitle && <span className="app-home-card-sub">{subtitle}</span>}
+              </a>
+            );
+          })}
         </div>
       </div>
     );
