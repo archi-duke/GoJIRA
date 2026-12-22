@@ -38,6 +38,8 @@ x-react-env: &react-env
   # mock SSO 의 ADFSLogin?user= 오버라이드 전용이라 실 ADFS 에선 동작하지 않는다.
   # 운영 배포에서는 설정하지 말 것 (기본 false).
   REACT_APP_DEV_USER_SWITCH: "${DEV_USER_SWITCH:-false}"
+  # 브라우저 주소 별칭 (계약 01 §5, 셸 전용) — 기본 빈값 = 별칭 없음. 외부 배포만 설정.
+  REACT_APP_ROUTE_ALIASES: "${ROUTE_ALIASES:-}"
   # RAGaaS remote origin (온보딩 B2) — 기본 빈값 = 셸에 RAGaaS 탭 미노출.
   # RAGaaS 스택 합류 시 .env 에 RAGAAS_APP_REMOTE 지정 (게이트웨이 경유 권장:
   # RAGAAS_APP_REMOTE=${URL_SCHEME}://${GATEWAY_HOST}:${GATEWAY_PORT}/ragaas)

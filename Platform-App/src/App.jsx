@@ -14,6 +14,7 @@ import { detectLauncher, requestChat, chatAgentOf } from '@platform/web-ui/runti
 // 구 window.fetch monkey-patch 를 대체: 플랫폼 API 호출은 authFetch 로 명시.
 import { authFetch, __setSession } from './platform/auth';
 import { stripBase, withBase, ssoClient, COOKIE_PATH, publicUrl } from './platform/basePath';
+import { keyFromSeg, pathFromKey } from './platform/routeAlias';
 import './App.css';
 
 const API_BASE = config.API_BASE;
@@ -53,7 +54,8 @@ const PRODUCT_SEGMENTS = appRegistry.filter((a) => a.product).map((a) => a.produ
 // titlebarAction: 'agent'(로컬 에이전트 호출) | 'home'(그 스코프 기본 화면 복귀).
 // platformMenus: 이 스코프에서 노출할 셸 내장 메뉴 키(권한 필터는 별도 적용).
 const PLATFORM_SCOPE_CONFIG = { titlebarAction: 'home', platformMenus: ['account', 'notice'] };
-const seg0 = () => stripBase(window.location.pathname).replace(/^\//, '').split('/')[0];
+// 브라우저 주소 첫 조각 → 셸 키 (별칭이면 키로: /01 → agent_plt, /mobilave → home)
+const seg0 = () => keyFromSeg(stripBase(window.location.pathname).replace(/^\//, '').split('/')[0]);
 const scopeFromPath = () => (PRODUCT_SEGMENTS.includes(seg0()) ? seg0() : 'platform');
 const pageFromPath = () => {
   const seg = seg0();
@@ -258,7 +260,7 @@ function App() {
     // URL 은 플랫폼 스코프의 내장 페이지만 반영 (D5) — 제품 탭/메뉴 전환은 URL 불변.
     // 제품 스코프에서는 URL 자체가 스코프 진입점(/gojira 등)이라 건드리지 않는다.
     if (scope === 'platform') {
-      const path = withBase(PLATFORM_PAGES.includes(p) ? `/${p}` : '/');
+      const path = withBase(pathFromKey(PLATFORM_PAGES.includes(p) ? p : 'home'));
       if (window.location.pathname !== path) window.history.pushState(null, '', path);
     }
     if (p === 'map') setMapResetCount(c => c + 1);
@@ -454,7 +456,7 @@ function App() {
       <div className="app-home">
         <div className="app-home-grid">
           {products.map(p => (
-            <a key={p.product} className="app-home-card" href={withBase(`/${p.product}`)}>
+            <a key={p.product} className="app-home-card" href={withBase(pathFromKey(p.product))}>
               {p.localIcon
                 ? <span className="app-home-card-icon"><img src={p.localIcon} alt={p.productLabel || p.label} /></span>
                 : <span className="app-home-card-badge">{(p.productLabel || p.label || '?')[0]}</span>}

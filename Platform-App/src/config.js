@@ -23,6 +23,8 @@ const config = {
   USE_SSO: pick('REACT_APP_USE_SSO', 'false') === 'true',
   // dev 폴백 신원 — 런타임 키로 주입 가능 (백엔드 env DEV_USER 와 짝, 계약 05 §6)
   DEV_USER: pick('REACT_APP_DEV_USER', 'duke.kimm'),
+  // 브라우저 주소 별칭 (platform/routeAlias.js). 기본 빈값 = 별칭 없음. 예: "home=mobilave,agent_plt=01"
+  ROUTE_ALIASES: pick('REACT_APP_ROUTE_ALIASES', ''),
   // 개발용 사용자 전환 — 메뉴바 셀렉트로 바꾼 사용자를 SSO 세션에까지 반영한다.
   // mock SSO 의 ADFSLogin?user= 오버라이드에 의존하므로 실 ADFS 에서는 동작하지 않는다
   // (파라미터가 무시되어 같은 사용자로 재로그인). 그래서 기본값은 false 이고,
