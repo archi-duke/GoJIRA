@@ -18,7 +18,9 @@ COPY Platform-App/ ./
 # fresh clone(node_modules 없음)일 때 캐시에서 보충한다 (캐시에 없으면 건너뜀).
 COPY packages/ /packages/
 RUN [ -d /packages/web-ui/node_modules ] || [ ! -d /cache/packages/web-ui/node_modules ] || cp -r /cache/packages/web-ui/node_modules /packages/web-ui/node_modules
-RUN npm run build
+# 빌드 base — 기본 '/'(사내). 외부 배포(셸 base path)만 --build-arg VITE_BASE=/01/ (계약 01).
+ARG VITE_BASE=/
+RUN VITE_BASE="$VITE_BASE" npm run build
 
 FROM nginx:alpine
 COPY deploy/images/platform-app/nginx.conf /etc/nginx/conf.d/default.conf

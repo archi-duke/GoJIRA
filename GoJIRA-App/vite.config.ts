@@ -22,7 +22,8 @@ export default defineConfig(({ command }) => ({
   // standalone 진입(게이트웨이 /gojira/)용 base — 절대 자산 경로(/assets/…)가
   // 게이트웨이 최장일치로 셸(/)에 새는 것을 막는다 (경로 v2, 계약 05 §4).
   // dev 서버(:3001 루트)와 셸 remote 로드(remoteEntry 기준 상대 해석)는 영향 없음.
-  base: command === 'build' ? '/gojira/' : '/',
+  // 외부 배포(셸 base path /01)는 build arg VITE_BASE=/01/gojira/ 로 빌드한다. 기본값은 지금 그대로.
+  base: command === 'build' ? (process.env.VITE_BASE || '/gojira/') : '/',
   plugins: [
     react(),
     federation({

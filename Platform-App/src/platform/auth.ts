@@ -6,6 +6,7 @@
 // - 기존 window.fetch monkey-patch 를 대체한다. 전송계층을 오버라이드하지 않고
 //   명시적 authFetch / getToken 으로 제공 (axios 앱은 getToken 을 인터셉터에 연결)
 import config from '../config';
+import { ssoClient, COOKIE_PATH } from './basePath';
 
 export interface SessionInfo {
   user: string | null;
@@ -71,8 +72,8 @@ export function onSessionChange(cb: SessionListener): () => void {
 /** 401 등 세션 무효를 감지한 remote 가 호출 — 셸이 재로그인 흐름을 수행 */
 export function requireLogin(): void {
   if (config.USE_SSO && typeof window !== 'undefined') {
-    document.cookie = 'SSO_SESSION=; path=/; max-age=0';
-    window.location.href = `${config.SSO_URL}/Account/ADFSLogin?client=${window.location.origin}`;
+    document.cookie = `SSO_SESSION=; path=${COOKIE_PATH}; max-age=0`;
+    window.location.href = `${config.SSO_URL}/Account/ADFSLogin?client=${ssoClient()}`;
   } else {
     console.warn('[platformApp/auth] requireLogin: dev 모드(USE_SSO=false) — 재로그인 흐름 없음');
   }

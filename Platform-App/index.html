@@ -13,7 +13,7 @@
       dev 모드(npm start)에서는 public/env.js 가 있으면 로드, 없으면 404 →
       window._env_ 미정의 → src/config.js 가 env/fallback 으로 동작.
     -->
-    <script src="/env.js"></script>
+    <script src="%BASE_URL%env.js"></script>
     <link rel="manifest" href="/manifest.json" />
     <title>GoJIRA</title>
   </head>

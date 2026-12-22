@@ -20,7 +20,10 @@ const webUiDeps = {
 // (D6: 플랫폼 스코프(/)만 방문해도 GoJIRA 가 조용히 "연결"되는 버그의 원인이었다).
 // registry.js 가 window._env_.REACT_APP_GOJIRA_APP_REMOTE 로 런타임에, 그것도 해당
 // 제품 스코프 진입 시점에만 지연 registerRemotes(force) 한다.
-export default defineConfig({
+// 빌드 base — 기본 '/'(사내, 지금과 같음). 외부 배포만 build arg VITE_BASE=/01/ (계약 01 base path).
+// 셸의 BASE_PATH(라우팅·SSO client·쿠키 path)는 이 값에서 파생된다 (src/platform/basePath.js).
+export default defineConfig(({ command }) => ({
+  base: command === 'build' ? (process.env.VITE_BASE || '/') : '/',
   plugins: [
     react(),
     federation({
@@ -50,4 +53,4 @@ export default defineConfig({
     target: 'chrome89', // MF 2.0 (top-level await) 요구
     outDir: 'build',    // CRA 산출 경로 유지 — deploy Dockerfile 무변경
   },
-});
+}));

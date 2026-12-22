@@ -1093,7 +1093,7 @@ function ProjectRow({ project, rowIdx, dateToX, totalWidth, rangeStart, rangeEnd
                   rx={2}
                 />
                 <image
-                  href={hasPR ? '/icons/alert-pr.svg' : '/icons/alert-diff.svg'}
+                  href={`${import.meta.env.BASE_URL}icons/${hasPR ? 'alert-pr' : 'alert-diff'}.svg`}
                   x={iconX}
                   y={y - 9}
                   width="16" height="16"

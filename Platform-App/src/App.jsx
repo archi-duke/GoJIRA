@@ -13,6 +13,7 @@ import { detectLauncher, requestChat, chatAgentOf } from '@platform/web-ui/runti
 // 셸 인증 런타임 (계약 02) — 모듈 로드 시 window.__platformAuth 게시까지 수행.
 // 구 window.fetch monkey-patch 를 대체: 플랫폼 API 호출은 authFetch 로 명시.
 import { authFetch, __setSession } from './platform/auth';
+import { stripBase, withBase, ssoClient, COOKIE_PATH, publicUrl } from './platform/basePath';
 import './App.css';
 
 const API_BASE = config.API_BASE;
@@ -52,7 +53,7 @@ const PRODUCT_SEGMENTS = appRegistry.filter((a) => a.product).map((a) => a.produ
 // titlebarAction: 'agent'(로컬 에이전트 호출) | 'home'(그 스코프 기본 화면 복귀).
 // platformMenus: 이 스코프에서 노출할 셸 내장 메뉴 키(권한 필터는 별도 적용).
 const PLATFORM_SCOPE_CONFIG = { titlebarAction: 'home', platformMenus: ['account', 'notice'] };
-const seg0 = () => window.location.pathname.replace(/^\//, '').split('/')[0];
+const seg0 = () => stripBase(window.location.pathname).replace(/^\//, '').split('/')[0];
 const scopeFromPath = () => (PRODUCT_SEGMENTS.includes(seg0()) ? seg0() : 'platform');
 const pageFromPath = () => {
   const seg = seg0();
@@ -66,7 +67,7 @@ const pageFromPath = () => {
 const hasAuth = (auth, code, level) => !!auth && (auth[code] || 0) >= (level || 0);
 
 function App() {
-  const [user, setUser] = useState(() => getAuthUser());
+  const [user, setUser] = useState(() => getAuthUser({ ssoClient: ssoClient() }));
   const [authority, setAuthority] = useState(null);
   // authority 가 어느 스코프에서 조회된 값인지 — 스코프 전환 직후 이전 스코프 값으로
   // 제품 권한 게이트를 판정하지 않도록 구분한다.
@@ -126,12 +127,12 @@ function App() {
     const params = new URLSearchParams(window.location.search);
     const code = params.get('code');
     if (params.get('auth') && code) {
-      window.history.replaceState(null, '', window.location.pathname);
+      window.history.replaceState(null, '', window.location.pathname); // 경로(base 포함)는 그대로, 쿼리만 제거
       authFetch(`${config.SSO_URL}/Account/exchange?code=${encodeURIComponent(code)}`)
         .then(r => r.json())
         .then(async data => {
           if (data.sessionToken) {
-            document.cookie = `SSO_SESSION=${encodeURIComponent(data.sessionToken)}; path=/; max-age=${60 * 60 * 8}`;
+            document.cookie = `SSO_SESSION=${encodeURIComponent(data.sessionToken)}; path=${COOKIE_PATH}; max-age=${60 * 60 * 8}`;
             const res = await authFetch(`${config.SSO_URL}/Account/introspect?token=${encodeURIComponent(data.sessionToken)}`);
             if (res.ok) {
               const info = await res.json();
@@ -145,7 +146,7 @@ function App() {
           // 교환 실패 — 위에서 code 를 URL 에서 지웠고 쿠키도 없으므로 그대로 두면
           // '__pending__' 상태로 멈춘다. 재로그인으로 복구한다.
           console.error('SSO exchange 실패:', err);
-          window.location.href = `${config.SSO_URL}/Account/ADFSLogin?client=${window.location.origin}`;
+          window.location.href = `${config.SSO_URL}/Account/ADFSLogin?client=${ssoClient()}`;
         });
     }
   }, []);
@@ -163,8 +164,8 @@ function App() {
       .then(data => {
         if (data?.loginid) setUser(data.loginid);
         else {
-          document.cookie = 'SSO_SESSION=; path=/; max-age=0';
-          window.location.href = `${config.SSO_URL}/Account/ADFSLogin?client=${window.location.origin}`;
+          document.cookie = `SSO_SESSION=; path=${COOKIE_PATH}; max-age=0`;
+          window.location.href = `${config.SSO_URL}/Account/ADFSLogin?client=${ssoClient()}`;
         }
       })
       .catch(() => {});
@@ -257,7 +258,7 @@ function App() {
     // URL 은 플랫폼 스코프의 내장 페이지만 반영 (D5) — 제품 탭/메뉴 전환은 URL 불변.
     // 제품 스코프에서는 URL 자체가 스코프 진입점(/gojira 등)이라 건드리지 않는다.
     if (scope === 'platform') {
-      const path = PLATFORM_PAGES.includes(p) ? `/${p}` : '/';
+      const path = withBase(PLATFORM_PAGES.includes(p) ? `/${p}` : '/');
       if (window.location.pathname !== path) window.history.pushState(null, '', path);
     }
     if (p === 'map') setMapResetCount(c => c + 1);
@@ -269,13 +270,13 @@ function App() {
     // 때문이다. 그래서 세션 자체를 해당 사용자로 재발급받아야 실제로 전환된다.
     // mock SSO 의 ADFSLogin?user= 오버라이드를 쓰므로 개발 환경 전용이다.
     if (config.USE_SSO && config.DEV_USER_SWITCH) {
-      document.cookie = 'SSO_SESSION=; path=/; max-age=0';
-      const sso = `${config.SSO_URL}/Account/ADFSLogin?client=${encodeURIComponent(window.location.origin)}&user=${encodeURIComponent(knoxId)}`;
+      document.cookie = `SSO_SESSION=; path=${COOKIE_PATH}; max-age=0`;
+      const sso = `${config.SSO_URL}/Account/ADFSLogin?client=${encodeURIComponent(ssoClient())}&user=${encodeURIComponent(knoxId)}`;
       window.location.href = sso; // 콜백(?auth=1&code=)에서 새 세션으로 복귀
       return;
     }
     // dev(USE_SSO=false): 백엔드가 X-User-Id/DEV_USER 폴백을 쓰므로 프런트 전환으로 충분.
-    document.cookie = `ADSSO_USER=${encodeURIComponent(knoxId)}; path=/; max-age=${60*60*24*365}`;
+    document.cookie = `ADSSO_USER=${encodeURIComponent(knoxId)}; path=${COOKIE_PATH}; max-age=${60*60*24*365}`;
     setUser(knoxId);
     setAuthority(null);
     navigate(scope === 'platform' ? 'home' : (appRegistry.find(a => a.product === scope)?.key || 'home'));
@@ -368,7 +369,7 @@ function App() {
   const brandName = scopeApp ? (scopeManifest?.name || scopeApp.productLabel || scopeApp.label) : config.PLATFORM_NAME;
   const brandIcon = scopeApp && scopeManifest?.icon
     ? `${scopeApp.base}/${scopeManifest.icon.replace(/^\//, '')}`
-    : '/icons/platform-logo.svg';
+    : publicUrl('icons/platform-logo.svg');
 
   // 스코프별 설정 (D7) — 타이틀 아이콘 동작 + 노출할 플랫폼 내장 메뉴.
   // 플랫폼 스코프는 registry 항목이 아니므로 PLATFORM_SCOPE_CONFIG 로 대체.

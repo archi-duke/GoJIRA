@@ -1,5 +1,6 @@
 import React from 'react';
 import { registerRemotes, loadRemote } from '@module-federation/runtime';
+import { publicUrl } from '../platform/basePath';
 
 // remote URL 은 런타임 결정: window._env_ (컨테이너 env.js) → Vite dev .env → 폴백.
 // (플랫폼 통합 계약 docs/platform-contract/01 §5)
@@ -71,7 +72,7 @@ const appRegistry = [
     mfName: 'gojiraApp',
     base: gojiraBase,
     // 플랫폼 스코프 홈(D6) 카드 아이콘 — 셸 자체 자산이라 remote 연결 없이 표시 가능.
-    localIcon: '/icons/gojira-logo.svg',
+    localIcon: publicUrl('icons/gojira-logo.svg'),
     // 스코프별 타이틀 아이콘 동작 + 노출할 플랫폼 내장 메뉴 (D7).
     // 'agent': 로컬 에이전트 채팅 호출. 'home': 그 스코프의 기본 화면으로 복귀.
     titlebarAction: 'agent',
