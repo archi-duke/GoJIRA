@@ -90,6 +90,7 @@ api.interceptors.response.use(undefined, (err) => {
   `/Account/exchange?code=` 로 sessionToken 교환 → 쿠키 저장 → `/Account/introspect?token=` 으로 loginid 확정.
 - base path(01 §5): 셸이 하위 경로 아래에서 돌면 client 는 `<origin><BASE_PATH>/`(끝 슬래시), 쿠키 path 는 `BASE_PATH`.
   기본(사내, `BASE_PATH=''`)은 위와 같이 client=`<origin>`, path=`/` 그대로다.
+- 주소 별칭(01 §5)에 첫 화면 별칭이 있으면 client 는 `<origin>/<별칭>/`, 쿠키 path 는 `/` 그대로다.
 - **loginid 는 클라이언트에 저장하지 않는다** (자가발급 신원 = 사칭 가능). 매 세션 introspect 로 도출.
 - 신원 확정(`user`)과 권한 로드(`authority`) 전에는 remote 를 마운트하지 않는다.
 
