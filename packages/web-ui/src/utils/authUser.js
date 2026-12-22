@@ -19,9 +19,11 @@ function isSsoCallback() {
  * - USE_SSO=true: SSO_SESSION 토큰 쿠키 확인. 없으면 SSO 리다이렉트, 있으면 '__pending__'
  *   (실제 loginid 는 App 의 introspect 가 세팅). 신원을 쿠키에 평문 보관하지 않는다.
  * - USE_SSO=false: 고정 DEV_USER 반환 (개발용)
+ * @param {{ssoClient?: string}} [opts] ssoClient: SSO 콜백 주소. 셸이 base path 아래(외부 /01)에서 돌 때
+ *   origin+base+'/' 를 넘긴다. 없으면 지금처럼 window.location.origin.
  * @returns {string|null} loginid | '__pending__'(introspect 대기) | null(리다이렉트)
  */
-export function getAuthUser() {
+export function getAuthUser(opts = {}) {
   if (!USE_SSO) {
     return DEV_USER;
   }
@@ -35,7 +37,7 @@ export function getAuthUser() {
 
   const sessionToken = getCookie('SSO_SESSION');
   if (!sessionToken) {
-    window.location.href = `${SSO_URL}/Account/ADFSLogin?client=${window.location.origin}`;
+    window.location.href = `${SSO_URL}/Account/ADFSLogin?client=${opts.ssoClient || window.location.origin}`;
     return null;
   }
   // 토큰만 있고 신원 미확정 — App 의 introspect useEffect 가 실제 loginid 로 교체.
