@@ -454,7 +454,7 @@ function App() {
       <div className="app-home">
         <div className="app-home-grid">
           {products.map(p => (
-            <a key={p.product} className="app-home-card" href={`/${p.product}`}>
+            <a key={p.product} className="app-home-card" href={withBase(`/${p.product}`)}>
               {p.localIcon
                 ? <span className="app-home-card-icon"><img src={p.localIcon} alt={p.productLabel || p.label} /></span>
                 : <span className="app-home-card-badge">{(p.productLabel || p.label || '?')[0]}</span>}
