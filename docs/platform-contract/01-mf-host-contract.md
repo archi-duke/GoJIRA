@@ -8,7 +8,7 @@
 | 항목 | 규약 | 예 |
 |------|------|----|
 | 호스트 컨테이너 이름 | `platformApp` (고정) | — |
-| remote 컨테이너 이름 | `<제품명 camelCase>App` | `gojiraApp`, `ragaasApp` (예외: Agent Platform 은 product `agent_plt` 에 `agentApp`, 에이전트 평가는 `agent_eval` 에 `evalApp`) |
+| remote 컨테이너 이름 | `<제품명 camelCase>App` | `gojiraApp`, `ragaasApp` (예외: ZeroOne Platform 은 product `agent_plt` 에 `agentApp`, 에이전트 평가는 `agent_eval` 에 `evalApp`) |
 | remote 엔트리 파일 | `remoteEntry.js` (앱 웹루트 직하) | `http://…/ragaas/remoteEntry.js` |
 | 게이트웨이 경로 | `/<제품명>/` — 프론트, `/<제품명>/api/…` — 백엔드 ([05](05-backend-contract.md) §4) | `/gojira/`, `/ragaas/`, `/agent_plt/`, `/agent_eval/` |
 | 런타임 env 키 | `REACT_APP_<제품명 대문자>_APP_REMOTE` | `REACT_APP_RAGAAS_APP_REMOTE` |
@@ -111,7 +111,7 @@ registry 의 `product` 값 하나가 세 가지를 동시에 정한다 — 셋�
 3. Account/Notice 데이터 분리 키 (`AuthGroup.app`, `Notice.app`, [05](05-backend-contract.md) §5.5)
 
 제품 백엔드가 Platform-API 를 호출할 때도 같은 값(`?app=<product>`)을 써야 한다.
-예: Agent Platform 은 product `agent_plt` → 경로 `/agent_plt`, 그룹 `app=agent_plt`, agentd 도 `app=agent_plt`.
+예: ZeroOne Platform 은 product `agent_plt` → 경로 `/agent_plt`, 그룹 `app=agent_plt`, agentd 도 `app=agent_plt`.
 
 ### 권한 게이트 판정 규칙 (2026-12-21 개정)
 

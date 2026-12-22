@@ -47,9 +47,9 @@
 > compose 의 frontend 서비스에 `networks: [default, shared-net]` 추가해야 `/ragaas/` 프록시가 도달함
 > (backend 는 이미 조인되어 `/ragaas/api/` 관통 확인됨).
 
-## B-3호. 플랫폼 팀 — Agent Platform(agent_plt) 대응 상태 (2026-12-21, GoJIRA PR #148)
+## B-3호. 플랫폼 팀 — ZeroOne Platform(agent_plt, 구 Agent Platform) 대응 상태 (2026-12-21, GoJIRA PR #148)
 
-- [x] **B1. registry**: product/key `agent_plt`, remote `agentApp`, `./App`, 라벨 "Agent Platform",
+- [x] **B1. registry**: product/key `agent_plt`, remote `agentApp`, `./App`, 라벨 "ZeroOne Platform"(2026-12-22 개명, 구 "Agent Platform"),
       `authCode: 'AGENT'`, `authLevel: 1`, env 게이트 `REACT_APP_AGENT_PLT_APP_REMOTE`.
       메뉴(대화 `chat` / 운영 `ops`, ops 는 AGENT≥15)는 remote `./manifest` 가 제공
 - [x] **B2. remote URL env**: compose `x-react-env` 의 `REACT_APP_AGENT_PLT_APP_REMOTE: "${AGENT_PLT_APP_REMOTE:-}"`
