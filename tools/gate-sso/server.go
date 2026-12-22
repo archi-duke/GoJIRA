@@ -1,0 +1,242 @@
+// gate-sso — 외부 배포 전용 부품. 앞단 인증 gate(atalk auth-gate, Caddy forward_auth)가 확인한
+// 신원 헤더를 셸 SSO 계약 2.0.0(ADFSLogin → exchange → introspect)으로 바꿔 준다.
+//
+// 셸과 백엔드(Platform-API, GoJIRA-API, agentd, evald …)는 코드 변경 없이 USE_SSO=true 그대로
+// 이 서버를 SSO 로 쓴다. gate 헤더를 믿는 곳은 이 서버 한 곳뿐이다.
+//
+// 안전 규칙
+//   - 헤더 신뢰 스위치(TrustGateHeader)는 기본 false. false 면 ADFSLogin 이 항상 403.
+//   - 사내 배포에는 이 서버가 없다. 이 헤더를 지워 줄 프록시가 앞에 있을 때만 켠다.
+//   - mock SSO 와 달리 ?user= 오버라이드, 관대 모드, 기본 사용자 폴백이 없다.
+//   - 매핑표(gate 신원 → loginid)에 없는 신원은 403. client 는 허용 목록과 정확히 같아야 한다.
+package main
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"log"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+)
+
+type Config struct {
+	TrustGateHeader bool              // 기본 false
+	GateHeader      string            // 기본 X-Gate-User
+	UserMap         map[string]string // gate 신원(소문자) → loginid
+	AllowedClients  []string          // ADFSLogin/Logout client 허용 목록(정확히 일치)
+	CodeTTL         time.Duration     // 기본 60s
+	SessionTTL      time.Duration     // 기본 8h (셸 SSO_SESSION 쿠키와 같음)
+}
+
+type entry struct {
+	user string
+	exp  time.Time
+}
+
+type Server struct {
+	cfg      Config
+	now      func() time.Time
+	mu       sync.Mutex
+	codes    map[string]entry
+	sessions map[string]entry
+	clients  map[string]bool
+	origins  map[string]bool
+}
+
+func (c *Config) applyDefaults() {
+	if c.GateHeader == "" {
+		c.GateHeader = "X-Gate-User"
+	}
+	if c.CodeTTL <= 0 {
+		c.CodeTTL = 60 * time.Second
+	}
+	if c.SessionTTL <= 0 {
+		c.SessionTTL = 8 * time.Hour
+	}
+}
+
+// Validate 는 켜진 상태에서 위험한 설정을 막는다. 스위치가 꺼져 있으면 무엇도 발급하지 않으므로 통과.
+func (c Config) Validate() error {
+	for _, cl := range c.AllowedClients {
+		u, err := url.Parse(cl)
+		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+			return errors.New("허용 client 는 http(s) 절대 URL 이어야 함: " + cl)
+		}
+		if u.RawQuery != "" || u.Fragment != "" {
+			return errors.New("허용 client 에 쿼리·fragment 를 넣지 말 것(콜백에 ?auth=1&code= 를 붙임): " + cl)
+		}
+	}
+	if !c.TrustGateHeader {
+		return nil
+	}
+	if len(c.UserMap) == 0 {
+		return errors.New("헤더 신뢰가 켜져 있으면 매핑표가 있어야 함")
+	}
+	if len(c.AllowedClients) == 0 {
+		return errors.New("헤더 신뢰가 켜져 있으면 허용 client 가 있어야 함")
+	}
+	return nil
+}
+
+func NewServer(cfg Config) (*Server, error) {
+	cfg.applyDefaults()
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
+	um := make(map[string]string, len(cfg.UserMap))
+	for k, v := range cfg.UserMap {
+		k, v = strings.ToLower(strings.TrimSpace(k)), strings.TrimSpace(v)
+		if k != "" && v != "" {
+			um[k] = v
+		}
+	}
+	cfg.UserMap = um
+	s := &Server{cfg: cfg, now: time.Now, codes: map[string]entry{}, sessions: map[string]entry{},
+		clients: map[string]bool{}, origins: map[string]bool{}}
+	for _, cl := range cfg.AllowedClients {
+		s.clients[cl] = true
+		u, _ := url.Parse(cl)
+		s.origins[u.Scheme+"://"+u.Host] = true
+	}
+	return s, nil
+}
+
+func randomToken() string {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return hex.EncodeToString(b)
+}
+
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/Account/ADFSLogin", s.login)
+	mux.HandleFunc("/Account/exchange", s.exchange)
+	mux.HandleFunc("/Account/introspect", s.introspect)
+	mux.HandleFunc("/Account/Logout", s.logout)
+	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
+	return s.cors(mux)
+}
+
+// cors: 셸은 exchange·introspect 를 브라우저에서 부른다. 보통 같은 origin(외부 프록시 경유)이지만,
+// 다른 origin 이면 허용 client 의 origin 만 반향한다.
+func (s *Server) cors(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if o := r.Header.Get("Origin"); o != "" && s.origins[o] {
+			w.Header().Set("Access-Control-Allow-Origin", o)
+			w.Header().Set("Access-Control-Allow-Methods", "GET, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-User-Id")
+			w.Header().Set("Vary", "Origin")
+		}
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		if r.Method != http.MethodGet {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func (s *Server) login(w http.ResponseWriter, r *http.Request) {
+	if !s.cfg.TrustGateHeader {
+		http.Error(w, "gate 신원 헤더 신뢰가 꺼져 있음", http.StatusForbidden)
+		return
+	}
+	client := r.URL.Query().Get("client")
+	if !s.clients[client] {
+		http.Error(w, "허용되지 않은 client", http.StatusBadRequest)
+		return
+	}
+	// ?user= 등 다른 파라미터는 무시한다 (mock SSO 와 다른 점).
+	gate := strings.ToLower(strings.TrimSpace(r.Header.Get(s.cfg.GateHeader)))
+	user := s.cfg.UserMap[gate]
+	if gate == "" || user == "" {
+		log.Printf("ADFSLogin 거절: gate 신원 없음 또는 매핑 밖")
+		http.Error(w, "이 사용자는 허용되지 않음", http.StatusForbidden)
+		return
+	}
+	code := randomToken()
+	s.mu.Lock()
+	s.gcLocked()
+	s.codes[code] = entry{user: user, exp: s.now().Add(s.cfg.CodeTTL)}
+	s.mu.Unlock()
+	log.Printf("ADFSLogin: user=%s code=%s…", user, code[:8])
+	http.Redirect(w, r, client+"?auth=1&code="+url.QueryEscape(code), http.StatusFound)
+}
+
+func (s *Server) exchange(w http.ResponseWriter, r *http.Request) {
+	code := r.URL.Query().Get("code")
+	s.mu.Lock()
+	e, ok := s.codes[code]
+	delete(s.codes, code) // 한 번만
+	if ok && s.now().Before(e.exp) {
+		tok := randomToken()
+		s.sessions[tok] = entry{user: e.user, exp: s.now().Add(s.cfg.SessionTTL)}
+		s.mu.Unlock()
+		writeJSON(w, http.StatusOK, map[string]string{"sessionToken": tok})
+		return
+	}
+	s.mu.Unlock()
+	writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_or_expired_code"})
+}
+
+// introspect 는 계약대로 늘 200 이고, 무효면 loginid="" active="false".
+func (s *Server) introspect(w http.ResponseWriter, r *http.Request) {
+	tok := r.URL.Query().Get("token")
+	s.mu.Lock()
+	e, ok := s.sessions[tok]
+	if ok && !s.now().Before(e.exp) {
+		delete(s.sessions, tok)
+		ok = false
+	}
+	s.mu.Unlock()
+	if !ok {
+		writeJSON(w, http.StatusOK, map[string]string{"loginid": "", "active": "false"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"loginid": e.user, "active": "true"})
+}
+
+func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	if tok := q.Get("token"); tok != "" {
+		s.mu.Lock()
+		delete(s.sessions, tok)
+		s.mu.Unlock()
+	}
+	if client := q.Get("client"); s.clients[client] {
+		http.Redirect(w, r, client, http.StatusFound)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"result": "logged_out"})
+}
+
+func (s *Server) gcLocked() {
+	now := s.now()
+	for k, e := range s.codes {
+		if !now.Before(e.exp) {
+			delete(s.codes, k)
+		}
+	}
+	for k, e := range s.sessions {
+		if !now.Before(e.exp) {
+			delete(s.sessions, k)
+		}
+	}
+}
