@@ -40,6 +40,9 @@ x-react-env: &react-env
   REACT_APP_DEV_USER_SWITCH: "${DEV_USER_SWITCH:-false}"
   # 브라우저 주소 별칭 (계약 01 §5, 셸 전용) — 기본 빈값 = 별칭 없음. 외부 배포만 설정.
   REACT_APP_ROUTE_ALIASES: "${ROUTE_ALIASES:-}"
+  # 첫 화면 카드 제목·부제 덮어쓰기 (셸 platform/homeCards.js) — 기본 빈값 = 제품 등록 이름 그대로.
+  # 예: HOME_CARDS="agent_plt=Agent Platform|(ZeroOne),agent_eval=Agent 감시·평가|(Smith)"
+  REACT_APP_HOME_CARDS: "${HOME_CARDS:-}"
   # RAGaaS remote origin (온보딩 B2) — 기본 빈값 = 셸에 RAGaaS 탭 미노출.
   # RAGaaS 스택 합류 시 .env 에 RAGAAS_APP_REMOTE 지정 (게이트웨이 경유 권장:
   # RAGAAS_APP_REMOTE=${URL_SCHEME}://${GATEWAY_HOST}:${GATEWAY_PORT}/ragaas)
