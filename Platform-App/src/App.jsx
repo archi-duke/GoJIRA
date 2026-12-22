@@ -457,12 +457,12 @@ function App() {
       <div className="app-home">
         <div className="app-home-grid">
           {products.map(p => {
-            const { title, subtitle } = cardText(p);
+            const { title, subtitle, badge } = cardText(p);
             return (
               <a key={p.product} className="app-home-card" href={withBase(pathFromKey(p.product))}>
                 {p.localIcon
                   ? <span className="app-home-card-icon"><img src={p.localIcon} alt={title} /></span>
-                  : <span className="app-home-card-badge">{(title || '?')[0]}</span>}
+                  : <span className="app-home-card-badge">{badge}</span>}
                 <span className="app-home-card-label">{title}</span>
                 {subtitle && <span className="app-home-card-sub">{subtitle}</span>}
               </a>

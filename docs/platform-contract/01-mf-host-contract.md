@@ -197,7 +197,8 @@ shared: {
 - 첫 화면 별칭이 있으면 SSO client 는 `<origin>/<별칭>/` 이다(02 §4).
 - 바뀌는 것은 브라우저 주소뿐이다. 자산·API·remote 경로는 그대로이고 gateway 도 바뀌지 않는다
   (별칭 경로는 gateway `location /` = 셸 SPA 로 떨어진다). remote 는 셸 URL 경로를 읽지 않아야 한다.
-- 첫 화면 카드 이름도 배포별로 덮어쓸 수 있다: 셸 env `REACT_APP_HOME_CARDS`(기본 빈값), `<product>=<제목>|<부제>` 를 쉼표로 (`src/platform/homeCards.js`).
+- 첫 화면 카드 이름도 배포별로 덮어쓸 수 있다: 셸 env `REACT_APP_HOME_CARDS`(기본 빈값), `<product>=<제목>|<부제>|<배지>` 를 쉼표로 (`src/platform/homeCards.js`).
+  배지는 아이콘이 없는 카드의 동그라미 글자(1~3자, 비우면 제목 첫 글자). 더 긴 값은 지금은 버린다 — 나중에 같은 칸에 아이콘 주소를 받을 자리.
   카드만 바뀌고, 제품 스코프 타이틀바 브랜드명(manifest `name` / `productLabel`)은 그대로다.
 
 ## 6. 로드 실패 폴백 (셸 책임)
