@@ -1,0 +1,38 @@
+# 외부 /01 — Caddy 담당(맥)이 기존 사이트 블록 안에 반영한다. 반영은 사용자 확인 뒤.
+# 전제: atalk auth-gate 가 127.0.0.1:7431 에서 돈다 (atalk PR 190), gateway 는 이 Mac 의 :44300,
+#       gate-sso 는 127.0.0.1:44390 (compose.external.yml).
+archi-duke.ddns.net {
+	# 바깥에서 온 신원 헤더는 무조건 지운다 — gate-sso·백엔드가 위조 값을 받지 않게
+	request_header -X-Gate-User
+	request_header -X-User-Id
+	request_header -X-Dev-User
+	request_header -X-Service-Token
+
+	# /01 → /01/ (쿼리 보존). handle_path /01/* 는 /01 에 걸리지 않는다
+	redir /01 /01/{query} 308
+
+	handle_path /01/* {
+		# 앞단 인증 — 통과하면 X-Gate-User 를 채워 준다
+		forward_auth 127.0.0.1:7431 {
+			uri /_gate/verify
+			copy_headers X-Gate-User
+		}
+
+		# SSO 다리 (셸 REACT_APP_SSO_URL = <외부>/01/sso)
+		handle_path /sso/* {
+			reverse_proxy 127.0.0.1:44390
+		}
+
+		# 나머지는 gateway 로 (/01 을 뗀 경로 그대로)
+		handle {
+			# gate 신원은 gateway·백엔드로 넘기지 않는다 (gate-sso 만 쓴다)
+			request_header -X-Gate-User
+			reverse_proxy 127.0.0.1:44300 {
+				flush_interval -1
+				# gateway 302 (= /gojira/ → /gojira 등) 는 nginx 가 절대 URL(http://<host>:44300/gojira)로 준다.
+				# origin 을 버리고 접두를 붙여 같은 외부 origin 의 /01/… 로 돌린다.
+				header_down Location ^(?:https?://[^/]+)?/(.*)$ /01/$1
+			}
+		}
+	}
+}

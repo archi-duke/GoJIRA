@@ -1,0 +1,62 @@
+# 외부 배포(셸 /01) override — 사내 기본 compose 위에 덧씌운다. 사내 배포에서는 쓰지 않는다.
+#
+#   cd deploy
+#   docker compose --env-file .env --env-file external/.env.external \
+#     -f docker-compose.yml -f external/compose.external.yml up -d --build
+#
+# 하는 일
+#  - 셸·GoJIRA-App 을 /01 접두로 빌드 (build arg VITE_BASE, 계약 01 base path)
+#  - 셸 env.js 주소를 외부 origin + 접두로 (게이트웨이 경로 규칙은 그대로 — Caddy 가 /01 을 뗀다)
+#  - SSO 를 gate-sso 로 (USE_SSO=true 유지, mock SSO 없음)
+# 하지 않는 일
+#  - gateway 변경 없음. Caddy 설정은 Caddyfile.snippet 참고(Caddy 담당이 반영).
+#  - 다른 스택(agentd·evald·RAGaaS)의 SSO_INTROSPECT_URL 은 각 스택의 외부 설정에서 http://gate-sso:8080 으로.
+
+x-ext-react-env: &ext-react-env
+  REACT_APP_PLATFORM_API: "${EXT_ORIGIN:?required}${EXT_BASE:?required}/platform/api/v2"
+  REACT_APP_GOJIRA_API: "${EXT_ORIGIN}${EXT_BASE}/gojira/api/v2"
+  REACT_APP_GOJIRA_APP_REMOTE: "${EXT_ORIGIN}${EXT_BASE}/gojira"
+  REACT_APP_PUMLEX_SERVER: "${EXT_ORIGIN}${EXT_BASE}/pumlex"
+  # 브라우저 → gate-sso (Caddy 경유, gate 뒤)
+  REACT_APP_SSO_URL: "${EXT_ORIGIN}${EXT_BASE}/sso"
+  REACT_APP_USE_SSO: "true"
+  REACT_APP_DEV_USER_SWITCH: "false"
+  REACT_APP_RAGAAS_APP_REMOTE: "${EXT_ORIGIN}${EXT_BASE}/ragaas"
+  REACT_APP_AGENT_PLT_APP_REMOTE: "${EXT_ORIGIN}${EXT_BASE}/agent_plt"
+  REACT_APP_AGENT_EVAL_APP_REMOTE: "${EXT_ORIGIN}${EXT_BASE}/agent_eval"
+
+services:
+  platform-app:
+    build:
+      args:
+        VITE_BASE: "${EXT_BASE}/"
+    image: gojira/platform-app:${IMAGE_TAG:-latest}-ext
+    environment:
+      <<: *ext-react-env
+
+  gojira-app:
+    build:
+      args:
+        VITE_BASE: "${EXT_BASE}/gojira/"
+    image: gojira/gojira-app:${IMAGE_TAG:-latest}-ext
+    environment:
+      <<: *ext-react-env
+
+  # 외부 전용 SSO 다리 (tools/gate-sso). 기본 compose 에는 없다.
+  gate-sso:
+    build:
+      context: ..
+      dockerfile: deploy/images/gate-sso/Dockerfile
+    image: gojira/gate-sso:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      GATE_SSO_TRUST_GATE_HEADER: "${GATE_SSO_TRUST_GATE_HEADER:-false}"
+      GATE_SSO_GATE_HEADER: "X-Gate-User"
+      GATE_SSO_USER_MAP_FILE: /etc/gate-sso/user-map
+      GATE_SSO_ALLOWED_CLIENTS: "${EXT_ORIGIN}${EXT_BASE}/"
+    volumes:
+      - "${GATE_SSO_USER_MAP_HOST:?required}:/etc/gate-sso/user-map:ro"
+    # Caddy(호스트)만 닿게 127.0.0.1 에만 연다. 백엔드는 도커 망(default·shared-net)에서 gate-sso:8080.
+    ports:
+      - "127.0.0.1:${GATE_SSO_HOST_PORT:-44390}:8080"
+    networks: [default, shared-net]

@@ -1,0 +1,4 @@
+# gate-sso 매핑표 예시 — user-map 으로 복사해 채운다 (user-map 은 커밋하지 않음).
+# 한 줄에 "gate신원(허용 명단 이메일) 셸loginid(knoxId)". 대소문자 무시. # 주석, 빈 줄 허용.
+# 여기 없는 신원은 gate 를 통과해도 셸 로그인이 403.
+someone@example.com someone.k
