@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -63,6 +64,18 @@ func Middleware(next http.Handler) http.Handler {
 				u = devUser()
 			}
 			next.ServeHTTP(w, withUser(r, u))
+			return
+		}
+
+		// 조회 전용 서비스 토큰(READONLY_SERVICE_TOKENS) — GET /Account/me 만 허용(#4159).
+		// 공용 SERVICE_TOKEN 보다 먼저 본다. X-User-Id 는 "조회 대상"일 뿐 행위자가 아니며,
+		// 허용 경로가 조회 하나뿐이라 쓰기 경로에서 act-as 로 쓰일 길이 없다.
+		if st := r.Header.Get("X-Service-Token"); st != "" && validReadonlyToken(st) {
+			if r.Method != http.MethodGet || !readonlyPath.MatchString(r.URL.Path) {
+				http.Error(w, "forbidden (read-only service token)", http.StatusForbidden)
+				return
+			}
+			next.ServeHTTP(w, withUser(r, r.Header.Get("X-User-Id")))
 			return
 		}
 
@@ -133,6 +146,29 @@ func validServiceToken(got string) bool {
 		return false
 	}
 	return subtle.ConstantTimeCompare([]byte(got), []byte(want)) == 1
+}
+
+// readonlyPath — 조회 전용 토큰이 부를 수 있는 유일한 경로 (caseInsensitiveRouting 이
+// Account 대소문자를 먼저 맞춘다).
+var readonlyPath = regexp.MustCompile(`^/api/v[^/]+/Account/me$`)
+
+// validReadonlyToken — READONLY_SERVICE_TOKENS(쉼표로 여러 개) 중 하나와 상수시간 비교.
+// 미설정이면 항상 거부. 빈 항목은 무시한다. 모든 항목을 끝까지 비교해 일치 위치가
+// 시간으로 드러나지 않게 한다.
+func validReadonlyToken(got string) bool {
+	raw := os.Getenv("READONLY_SERVICE_TOKENS")
+	if raw == "" {
+		return false
+	}
+	match := 0
+	for _, want := range strings.Split(raw, ",") {
+		want = strings.TrimSpace(want)
+		if want == "" {
+			continue
+		}
+		match |= subtle.ConstantTimeCompare([]byte(got), []byte(want))
+	}
+	return match == 1
 }
 
 // UserID — 검증된 요청자 loginid (없으면 "").
