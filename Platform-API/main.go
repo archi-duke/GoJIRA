@@ -21,11 +21,11 @@ func caseInsensitiveRouting(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		parts := strings.SplitN(r.URL.Path, "/", 5)
 		canonical := map[string]string{
-			"account":  "Account",
-			"notice":   "Notice",
-			"docrepo":  "DocRepo",
-			"doclink":  "DocLink",
-			"git":      "Git",
+			"account": "Account",
+			"notice":  "Notice",
+			"docrepo": "DocRepo",
+			"doclink": "DocLink",
+			"git":     "Git",
 		}
 		if len(parts) >= 4 {
 			if mapped, ok := canonical[strings.ToLower(parts[3])]; ok {
@@ -69,38 +69,46 @@ func main() {
 	r.Route("/api/v{version}", func(r chi.Router) {
 		// Account 관리
 		r.Route("/Account", func(r chi.Router) {
-			r.Get("/me", handlers.UserMeHandler)
-			// 본인 Gitea 자격(username+PAT) — 런처가 clone/push URL 용으로 조회.
-			r.Get("/me/gitCredentials", handlers.UserGitCredentialsHandler)
-			// 사내 사용자 조회(CommonAPI 대리) — 등록 시 이름·이메일 채우기용.
-			// USER_API_BASE 미설정(사외 기본)이면 503.
-			r.Get("/lookup/{knoxId}", handlers.UserLookupHandler)
-			r.Get("/lookupByName", handlers.UserLookupByNameHandler)
+			// 조직 만들기만 등록·활성 사용자에게 허용 — GoJIRA 과제 만들기 창이 쓴다(#4141).
+			// 받는 필드는 handlers.OrgUnitCreateHandler 가 조직 필드로 제한한다.
+			r.With(handlers.RequireRegisteredUser).Post("/orgUnits", handlers.OrgUnitCreateHandler)
 
-			r.Get("/users", handlers.UserListHandler)
-			r.Get("/users/{id}", handlers.UserGetHandler)
-			r.Post("/users", handlers.UserCreateHandler)
-			r.Put("/users/{id}", handlers.UserUpdateHandler)
-			r.Delete("/users/{id}", handlers.UserDeleteHandler)
-			r.Get("/users/{id}/authority", handlers.UserAuthorityHandler)
+			// 나머지 바꾸는 호출(POST/PUT/DELETE)은 플랫폼 스코프 USR>=15 만 (handlers/account_guard.go).
+			// 조회와 Account/me 는 통과.
+			r.Group(func(r chi.Router) {
+				r.Use(handlers.RequireAccountAdmin)
+				r.Get("/me", handlers.UserMeHandler)
+				// 본인 Gitea 자격(username+PAT) — 런처가 clone/push URL 용으로 조회.
+				r.Get("/me/gitCredentials", handlers.UserGitCredentialsHandler)
+				// 사내 사용자 조회(CommonAPI 대리) — 등록 시 이름·이메일 채우기용.
+				// USER_API_BASE 미설정(사외 기본)이면 503.
+				r.Get("/lookup/{knoxId}", handlers.UserLookupHandler)
+				r.Get("/lookupByName", handlers.UserLookupByNameHandler)
 
-			r.Get("/authGroups", handlers.AuthGroupListHandler)
-			r.Post("/authGroups", handlers.AuthGroupCreateHandler)
-			r.Put("/authGroups/{id}", handlers.AuthGroupUpdateHandler)
-			r.Delete("/authGroups/{id}", handlers.AuthGroupDeleteHandler)
+				r.Get("/users", handlers.UserListHandler)
+				r.Get("/users/{id}", handlers.UserGetHandler)
+				r.Post("/users", handlers.UserCreateHandler)
+				r.Put("/users/{id}", handlers.UserUpdateHandler)
+				r.Delete("/users/{id}", handlers.UserDeleteHandler)
+				r.Get("/users/{id}/authority", handlers.UserAuthorityHandler)
 
-			r.Get("/orgUnits", handlers.OrgUnitListHandler)
-			r.Post("/orgUnits", handlers.OrgUnitCreateHandler)
-			r.Put("/orgUnits/{id}", handlers.OrgUnitUpdateHandler)
-			r.Delete("/orgUnits/{id}", handlers.OrgUnitDeleteHandler)
+				r.Get("/authGroups", handlers.AuthGroupListHandler)
+				r.Post("/authGroups", handlers.AuthGroupCreateHandler)
+				r.Put("/authGroups/{id}", handlers.AuthGroupUpdateHandler)
+				r.Delete("/authGroups/{id}", handlers.AuthGroupDeleteHandler)
 
-			r.Get("/userProjects", handlers.UserProjectListHandler)
-			r.Post("/userProjects", handlers.UserProjectCreateHandler)
-			r.Delete("/userProjects/{id}", handlers.UserProjectDeleteHandler)
+				r.Get("/orgUnits", handlers.OrgUnitListHandler)
+				r.Put("/orgUnits/{id}", handlers.OrgUnitUpdateHandler)
+				r.Delete("/orgUnits/{id}", handlers.OrgUnitDeleteHandler)
 
-			r.Get("/connections", handlers.ConnectionListHandler)
-			r.Post("/connections", handlers.ConnectionCreateHandler)
-			r.Put("/connections/{id}", handlers.ConnectionUpdateHandler)
+				r.Get("/userProjects", handlers.UserProjectListHandler)
+				r.Post("/userProjects", handlers.UserProjectCreateHandler)
+				r.Delete("/userProjects/{id}", handlers.UserProjectDeleteHandler)
+
+				r.Get("/connections", handlers.ConnectionListHandler)
+				r.Post("/connections", handlers.ConnectionCreateHandler)
+				r.Put("/connections/{id}", handlers.ConnectionUpdateHandler)
+			})
 		})
 
 		// Notifications (사용자별 알림)

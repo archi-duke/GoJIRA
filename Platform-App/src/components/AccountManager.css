@@ -320,3 +320,13 @@
 .am-candidate-meta { color: #888; font-size: 12px; margin-left: auto; }
 .am-candidate-badge { color: #999; font-size: 11px; }
 .am-candidate-empty { padding: 10px; color: #888; font-size: 12px; }
+
+/* 읽기 전용 안내 — 앱 스코프에서만 USR 15 인 사람 (서버 저장은 플랫폼 USR 15 만) */
+.am-readonly-note {
+  margin: 8px 0;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: #555;
+  background: #f3f3f3;
+  border-radius: 4px;
+}
