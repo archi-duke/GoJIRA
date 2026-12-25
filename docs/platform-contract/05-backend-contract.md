@@ -27,6 +27,10 @@ handle(request):
 ```
 
 - SERVICE_TOKEN 미설정(빈 값)이면 3번은 **항상 거부** — "설정 안 하면 열리는" 폴백 금지.
+- **조회 전용 서비스 토큰 (Platform-API, 2026-12-26)** — env `READONLY_SERVICE_TOKENS`(쉼표로 여러 개)와
+  일치하는 `X-Service-Token` 은 3번보다 먼저 판정하며 `GET /api/v*/Account/me` 만 통과, 나머지는 `403`.
+  이때 `X-User-Id` 는 조회 대상이고 행위자가 아니다. WebSocket 인증에는 쓰이지 않는다. 다른 서비스가
+  사용자 권한을 조회할 때(RAGaaS) 공용 SERVICE_TOKEN 대신 쓴다. 미설정이면 꺼져 있다.
 - 토큰 비교는 constant-time (Go: `subtle.ConstantTimeCompare`, 파이썬: `hmac.compare_digest`).
 
 ## 1.5 WebSocket 인증 — 첫 메시지 토큰 (2026-11-15, D2 이행)
@@ -241,6 +245,7 @@ Platform-API 소유 데이터(users/authGroups/orgUnits/userProjects/userConnect
 | `SSO_INTROSPECT_URL` | (없음) | introspect 베이스 URL. SSO 모드에서 필수 |
 | `SSO_INSECURE_TLS` | `false` | introspect TLS 검증 우회 토글 |
 | `SERVICE_TOKEN` | (없음) | 서비스간 공유비밀. 미설정 시 서비스토큰 경로 전면 거부 |
+| `READONLY_SERVICE_TOKENS` | (없음) | Platform-API 조회 전용 토큰(쉼표 구분). `GET Account/me` 만 허용 |
 | `DEV_USER` | 서비스별 | dev 폴백 최종 신원 |
 | `PLATFORM_MONGO_DB` | `platform` | Platform-API 전용 DB명 (D8, 구 기본값 `gojira`) |
 | `PLATFORM_GOJIRA_MONGO_DB` | `gojira` | Platform-API 의 DocRepo `projects` 역방향 결합용 (§5.6) |
