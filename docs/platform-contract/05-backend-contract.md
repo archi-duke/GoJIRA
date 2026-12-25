@@ -209,7 +209,9 @@ Go 참조 구현: `Platform-API/db/account.go`(`appFilter`, `FindAllUsers`, `Cal
   users·authGroups·orgUnits·userProjects·connections)은 호출한 사람의 **플랫폼 스코프** authority 가
   `USR>=15` 일 때만 허용하고, 아니면 `403`. 조회(GET)와 `Account/me` 는 그대로다.
   서비스 토큰 + `X-User-Id` 호출도 그 사용자로 같은 검사를 하며, 사용자 없이 토큰만 온 호출은
-  거부한다. 앱 스코프에만 USR 15 를 가진 사람은 그 앱의 계정 관리 화면이 보여도 저장은 403 이다.
+  거부한다. 예외: 조직 만들기(`POST /Account/orgUnits`)는 등록·활성 사용자면 되고, 받는 필드는
+  name/type/parentOrgUnitId/sortOrder 뿐이다(GoJIRA 과제 만들기 창). 조직 고치기·지우기는 관리자만.
+  앱 스코프에만 USR 15 를 가진 사람에게 셸 계정 관리 화면은 읽기 전용으로 보인다.
   이전에는 셸 화면에서 메뉴만 숨겼다. 구현: `Platform-API/handlers/account_guard.go`.
 
 ## 5.6 MongoDB 데이터베이스 분리 (D8)

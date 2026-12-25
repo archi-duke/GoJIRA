@@ -20,7 +20,8 @@ import (
 //
 // 규칙: Account 데이터를 **바꾸는** 호출(POST/PUT/DELETE)은 호출한 사람의
 // **플랫폼 스코프** authority 가 USR>=15 일 때만 허용한다. 조회(GET)와 Account/me 는
-// 그대로 둔다.
+// 그대로 둔다. 예외: 조직 만들기(POST /Account/orgUnits)는 등록·활성 사용자면 된다(#4141,
+// RequireRegisteredUser). 고치기·지우기는 관리자만.
 //
 // 서비스 토큰 + X-User-Id 로 온 호출도 auth 미들웨어가 넣은 그 사용자로 똑같이 검사한다.
 // 사용자 없이 서비스 토큰만 온 호출은 신원이 비어 있으므로 거부한다(토큰만으로 통과 금지).
@@ -50,6 +51,27 @@ func userObjectID(user bson.M) string {
 	default:
 		return fmt.Sprintf("%v", id)
 	}
+}
+
+// RequireRegisteredUser — 등록·활성 사용자면 통과(관리 권한은 보지 않는다).
+// 조직 만들기(POST /Account/orgUnits) 전용 예외 — GoJIRA 과제 만들기 창이 쓴다(#4141).
+func RequireRegisteredUser(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		knoxID := authmw.UserID(r.Context())
+		if knoxID == "" {
+			respondError(w, http.StatusForbidden, "등록된 사용자만 할 수 있습니다 (사용자 신원 없음)")
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		defer cancel()
+		// FindUserByKnoxID 는 isActive=true 만 찾는다 — 조회되면 등록·활성.
+		if _, err := platformAuthority(ctx, knoxID); err != nil {
+			log.Printf("[account-guard] %s %s: %s 미등록/비활성: %v", r.Method, r.URL.Path, knoxID, err)
+			respondError(w, http.StatusForbidden, "등록된 사용자만 할 수 있습니다")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // RequireAccountAdmin — 바꾸는 호출(GET/HEAD/OPTIONS 외)에 플랫폼 스코프 USR>=15 를 요구한다.

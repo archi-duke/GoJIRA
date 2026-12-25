@@ -40,18 +40,23 @@ func stubPlatformAuthority(t *testing.T) {
 func guardRouter() http.Handler {
 	r := chi.NewRouter()
 	r.Use(authmw.Middleware)
+	ok := func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }
 	r.Route("/Account", func(r chi.Router) {
-		r.Use(RequireAccountAdmin)
-		ok := func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }
-		r.Get("/me", ok)
-		r.Get("/users", ok)
-		r.Post("/users", ok)
-		r.Put("/users/{id}", ok)
-		r.Delete("/users/{id}", ok)
-		r.Post("/authGroups", ok)
-		r.Put("/authGroups/{id}", ok)
-		r.Delete("/authGroups/{id}", ok)
-		r.Post("/orgUnits", ok)
+		r.With(RequireRegisteredUser).Post("/orgUnits", ok)
+		r.Group(func(r chi.Router) {
+			r.Use(RequireAccountAdmin)
+			r.Get("/me", ok)
+			r.Get("/users", ok)
+			r.Post("/users", ok)
+			r.Put("/users/{id}", ok)
+			r.Delete("/users/{id}", ok)
+			r.Post("/authGroups", ok)
+			r.Put("/authGroups/{id}", ok)
+			r.Delete("/authGroups/{id}", ok)
+			r.Get("/orgUnits", ok)
+			r.Put("/orgUnits/{id}", ok)
+			r.Delete("/orgUnits/{id}", ok)
+		})
 	})
 	return r
 }
@@ -80,7 +85,8 @@ func TestAccountGuardDevMode(t *testing.T) {
 		{http.MethodPost, "/Account/authGroups"},
 		{http.MethodPut, "/Account/authGroups/g1"},
 		{http.MethodDelete, "/Account/authGroups/g1"},
-		{http.MethodPost, "/Account/orgUnits"},
+		{http.MethodPut, "/Account/orgUnits/o1"},
+		{http.MethodDelete, "/Account/orgUnits/o1"},
 	}
 	cases := []struct {
 		user string
@@ -140,5 +146,56 @@ func TestAccountGuardServiceToken(t *testing.T) {
 	bad := map[string]string{"X-Service-Token": "wrong", "X-User-Id": "admin"}
 	if got := doGuard(t, h, http.MethodPut, "/Account/authGroups/g1", bad); got != http.StatusUnauthorized {
 		t.Errorf("wrong token = %d, want 401", got)
+	}
+}
+
+// 조직 만들기(#4141): 등록·활성 사용자면 관리 권한 없이 200, 미등록·신원 없음은 403.
+// 고치기·지우기는 위 TestAccountGuardDevMode 에서 관리자만 200 임을 본다.
+func TestAccountGuardOrgUnitCreate(t *testing.T) {
+	t.Setenv("USE_SSO", "true")
+	t.Setenv("SERVICE_TOKEN", "svc-secret")
+	stubPlatformAuthority(t)
+	h := guardRouter()
+
+	cases := []struct {
+		name    string
+		headers map[string]string
+		want    int
+	}{
+		{"admin", map[string]string{"X-Service-Token": "svc-secret", "X-User-Id": "admin"}, http.StatusOK},
+		{"viewer", map[string]string{"X-Service-Token": "svc-secret", "X-User-Id": "viewer"}, http.StatusOK},
+		{"group 없음", map[string]string{"X-Service-Token": "svc-secret", "X-User-Id": "nothing"}, http.StatusOK},
+		{"미등록", map[string]string{"X-Service-Token": "svc-secret", "X-User-Id": "ghost"}, http.StatusForbidden},
+		{"토큰만", map[string]string{"X-Service-Token": "svc-secret"}, http.StatusForbidden},
+	}
+	for _, c := range cases {
+		if got := doGuard(t, h, http.MethodPost, "/Account/orgUnits", c.headers); got != c.want {
+			t.Errorf("POST orgUnits as %s = %d, want %d", c.name, got, c.want)
+		}
+	}
+	// 일반 사용자의 고치기·지우기는 403.
+	viewer := map[string]string{"X-Service-Token": "svc-secret", "X-User-Id": "viewer"}
+	for _, m := range []string{http.MethodPut, http.MethodDelete} {
+		if got := doGuard(t, h, m, "/Account/orgUnits/o1", viewer); got != http.StatusForbidden {
+			t.Errorf("%s orgUnits as viewer = %d, want 403", m, got)
+		}
+	}
+}
+
+// 조직 만들기 body 는 조직 필드만 남긴다 — 권한·메타 필드로 다른 것이 바뀌지 않게.
+func TestPickOrgUnitFields(t *testing.T) {
+	in := map[string]interface{}{
+		"name": "팀A", "type": "team", "parentOrgUnitId": "p1", "sortOrder": 3,
+		"_id": "evil", "isActive": false, "authority": map[string]int{"USR": 15},
+		"authGroupIds": []string{"ag_master"}, "createdBy": "someone",
+	}
+	got := pickOrgUnitFields(in)
+	if len(got) != 4 {
+		t.Fatalf("남은 필드 = %v, want name/type/parentOrgUnitId/sortOrder 4개", got)
+	}
+	for _, k := range []string{"_id", "isActive", "authority", "authGroupIds", "createdBy"} {
+		if _, ok := got[k]; ok {
+			t.Errorf("%s 가 남았다", k)
+		}
 	}
 }

@@ -144,6 +144,20 @@ export default function AccountManager({ user, app = 'platform' }) {
   const isPlatform = app === 'platform';
   const listApp = isPlatform ? 'all' : app;
 
+  // 저장 권한 — 서버는 바꾸는 호출에 **플랫폼 스코프** USR>=15 를 요구한다(Platform-API
+  // account_guard.go). 앱 스코프에서만 USR 15 인 사람은 화면은 보되 읽기 전용(#4136).
+  // 확인 전에는 읽기 전용으로 둔다.
+  const [canEdit, setCanEdit] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    authFetch(`${BASE_API}/me?app=platform`)
+      .then(r => (r.ok ? r.json() : {}))
+      .then(d => { if (alive) setCanEdit((d.authority?.USR || 0) >= 15); })
+      .catch(() => { if (alive) setCanEdit(false); });
+    return () => { alive = false; };
+  }, [user]);
+  const readOnly = !canEdit;
+
   const withApp = useCallback((path) => `${BASE_API}${path}${path.includes('?') ? '&' : '?'}app=${encodeURIComponent(listApp)}`, [listApp]);
 
   const fetchAll = useCallback(() => {
@@ -196,10 +210,14 @@ export default function AccountManager({ user, app = 'platform' }) {
         ))}
       </div>
 
+      {readOnly && (
+        <div className="am-readonly-note">읽기 전용입니다. 계정·권한 변경은 플랫폼 관리자(플랫폼 USR 15)만 할 수 있습니다.</div>
+      )}
+
       <div className="am-content">
         {tab === 'users' && (
           <UserTable
-            users={users} authGroups={authGroups} orgUnits={orgUnits} isPlatform={isPlatform}
+            users={users} authGroups={authGroups} orgUnits={orgUnits} isPlatform={isPlatform} readOnly={readOnly}
             onEdit={(u) => setEditItem({ mode: 'edit', tab: 'users', data: { ...u } })}
             onDelete={(id) => handleDelete('users', id)}
             onCreate={(data, summary) => setEditItem({
@@ -211,7 +229,7 @@ export default function AccountManager({ user, app = 'platform' }) {
         )}
         {tab === 'authGroups' && (
           <AuthGroupTable
-            authGroups={authGroups} isPlatform={isPlatform}
+            authGroups={authGroups} isPlatform={isPlatform} readOnly={readOnly}
             onEdit={(g) => setEditItem({ mode: 'edit', tab: 'authGroups', data: { ...g } })}
             onDelete={(id) => handleDelete('authGroups', id)}
             onCreate={() => setEditItem({ mode: 'create', tab: 'authGroups', data: isPlatform
@@ -221,7 +239,7 @@ export default function AccountManager({ user, app = 'platform' }) {
         )}
         {tab === 'orgUnits' && (
           <OrgUnitTable
-            orgUnits={orgUnits}
+            orgUnits={orgUnits} readOnly={readOnly}
             onEdit={(o) => setEditItem({ mode: 'edit', tab: 'orgUnits', data: { ...o } })}
             onDelete={(id) => handleDelete('orgUnits', id)}
             onCreate={() => setEditItem({ mode: 'create', tab: 'orgUnits', data: { name: '', type: 'team', parentOrgUnitId: '' } })}
@@ -229,7 +247,7 @@ export default function AccountManager({ user, app = 'platform' }) {
         )}
       </div>
 
-      {editItem && (
+      {editItem && !readOnly && (
         <EditDialog
           item={editItem}
           authGroups={authGroups}
@@ -244,7 +262,7 @@ export default function AccountManager({ user, app = 'platform' }) {
 }
 
 // --- Users 테이블 (web-ui DataGrid — 정렬/필터/페이징, 계약 04) ---
-function UserTable({ users, authGroups, orgUnits, isPlatform, onEdit, onDelete, onCreate }) {
+function UserTable({ users, authGroups, orgUnits, isPlatform, readOnly, onEdit, onDelete, onCreate }) {
   const [lookupId, setLookupId] = useState('');
   const [searching, setSearching] = useState(false);
 
@@ -309,13 +327,14 @@ function UserTable({ users, authGroups, orgUnits, isPlatform, onEdit, onDelete, 
     { field: 'groupNames', title: '권한그룹' },
     ...(isPlatform ? [{ field: 'apps', title: '소속 앱', width: '140px' }] : []),
     { field: 'orgPath', title: '조직' },
-    { title: ' ', cell: ActionsCell, filterable: false, sortable: false, width: '130px' },
+    ...(readOnly ? [] : [{ title: ' ', cell: ActionsCell, filterable: false, sortable: false, width: '130px' }]),
   ];
 
   return (
     <>
       <div className="am-toolbar">
         <span className="am-count">{users.length}명</span>
+        {!readOnly && (<>
         <input
           className="am-lookup-input"
           placeholder="Knox ID 로 임직원 검색"
@@ -327,6 +346,7 @@ function UserTable({ users, authGroups, orgUnits, isPlatform, onEdit, onDelete, 
           {searching ? '검색 중...' : '검색'}
         </button>
         <button className="am-add-btn" onClick={() => onCreate()}>+ 사용자 추가</button>
+        </>)}
       </div>
       <DataGrid
         data={rows}
@@ -342,7 +362,7 @@ function UserTable({ users, authGroups, orgUnits, isPlatform, onEdit, onDelete, 
 
 // --- AuthGroups 테이블 --- (platform 스코프에서만 ID/앱 컬럼 노출 — 여러 앱 그룹이 섞여
 // 보이므로 구분자가 필요하다. D9)
-function AuthGroupTable({ authGroups, isPlatform, onEdit, onDelete, onCreate }) {
+function AuthGroupTable({ authGroups, isPlatform, readOnly, onEdit, onDelete, onCreate }) {
   function renderAuth(authority) {
     if (!authority) return '-';
     return Object.entries(authority).map(([code, bits]) => {
@@ -355,14 +375,14 @@ function AuthGroupTable({ authGroups, isPlatform, onEdit, onDelete, onCreate }) 
     <>
       <div className="am-toolbar">
         <span className="am-count">{authGroups.length}개</span>
-        <button className="am-add-btn" onClick={onCreate}>+ 권한그룹 추가</button>
+        {!readOnly && <button className="am-add-btn" onClick={onCreate}>+ 권한그룹 추가</button>}
       </div>
       <table className="am-table">
         <thead>
           <tr>
             <th>이름</th><th>코드</th>
             {isPlatform && <th>앱</th>}
-            <th>설명</th><th>권한</th><th></th>
+            <th>설명</th><th>권한</th>{!readOnly && <th></th>}
           </tr>
         </thead>
         <tbody>
@@ -373,10 +393,12 @@ function AuthGroupTable({ authGroups, isPlatform, onEdit, onDelete, onCreate }) 
               {isPlatform && <td>{g.app}</td>}
               <td>{g.description}</td>
               <td className="am-auth-cell">{renderAuth(g.authority)}</td>
-              <td className="am-actions">
-                <button onClick={() => onEdit(g)}>편집</button>
-                <button onClick={() => onDelete(g._id)}>삭제</button>
-              </td>
+              {!readOnly && (
+                <td className="am-actions">
+                  <button onClick={() => onEdit(g)}>편집</button>
+                  <button onClick={() => onDelete(g._id)}>삭제</button>
+                </td>
+              )}
             </tr>
           ))}
         </tbody>
@@ -386,7 +408,7 @@ function AuthGroupTable({ authGroups, isPlatform, onEdit, onDelete, onCreate }) 
 }
 
 // --- OrgUnits 테이블 ---
-function OrgUnitTable({ orgUnits, onEdit, onDelete, onCreate }) {
+function OrgUnitTable({ orgUnits, readOnly, onEdit, onDelete, onCreate }) {
   const parentMap = {};
   orgUnits.forEach(o => { parentMap[o._id] = o.name; });
   const sorted = sortOrgUnits(orgUnits);
@@ -395,11 +417,11 @@ function OrgUnitTable({ orgUnits, onEdit, onDelete, onCreate }) {
     <>
       <div className="am-toolbar">
         <span className="am-count">{orgUnits.length}개</span>
-        <button className="am-add-btn" onClick={onCreate}>+ 조직 추가</button>
+        {!readOnly && <button className="am-add-btn" onClick={onCreate}>+ 조직 추가</button>}
       </div>
       <table className="am-table">
         <thead>
-          <tr><th>이름</th><th>유형</th><th>상위 조직</th><th></th></tr>
+          <tr><th>이름</th><th>유형</th><th>상위 조직</th>{!readOnly && <th></th>}</tr>
         </thead>
         <tbody>
           {sorted.map(o => (
@@ -407,10 +429,12 @@ function OrgUnitTable({ orgUnits, onEdit, onDelete, onCreate }) {
               <td>{o.name}</td>
               <td>{o.type}</td>
               <td>{parentMap[o.parentOrgUnitId] || o.parentOrgUnitId || '-'}</td>
-              <td className="am-actions">
-                <button onClick={() => onEdit(o)}>편집</button>
-                <button onClick={() => onDelete(o._id)}>삭제</button>
-              </td>
+              {!readOnly && (
+                <td className="am-actions">
+                  <button onClick={() => onEdit(o)}>편집</button>
+                  <button onClick={() => onDelete(o._id)}>삭제</button>
+                </td>
+              )}
             </tr>
           ))}
         </tbody>

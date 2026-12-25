@@ -366,10 +366,29 @@ func OrgUnitListHandler(w http.ResponseWriter, r *http.Request) {
 	respondJSON(w, http.StatusOK, units)
 }
 
+// orgUnitCreateFields — 조직 만들기에서 받는 필드. 조직 만들기는 관리자가 아니어도 되므로
+// (#4141) 그 밖의 필드(_id, isActive, 권한 관련 등)는 버린다 — 만들기로 다른 것이 바뀌는 길을 막는다.
+var orgUnitCreateFields = []string{"name", "type", "parentOrgUnitId", "sortOrder"}
+
+func pickOrgUnitFields(in bson.M) bson.M {
+	out := bson.M{}
+	for _, k := range orgUnitCreateFields {
+		if v, ok := in[k]; ok {
+			out[k] = v
+		}
+	}
+	return out
+}
+
 func OrgUnitCreateHandler(w http.ResponseWriter, r *http.Request) {
-	var doc bson.M
-	if err := decodeJSON(r, &doc); err != nil {
+	var raw bson.M
+	if err := decodeJSON(r, &raw); err != nil {
 		respondError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	doc := pickOrgUnitFields(raw)
+	if name, _ := doc["name"].(string); name == "" {
+		respondError(w, http.StatusBadRequest, "name is required")
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
