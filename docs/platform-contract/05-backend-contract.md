@@ -205,6 +205,13 @@ Account/Notice 를 재구현하지 않는다 — 04/03 계약 그대로). 다만
 Go 참조 구현: `Platform-API/db/account.go`(`appFilter`, `FindAllUsers`, `CalcUserAuthority`),
 `Platform-API/db/notice.go`.
 
+- **Account 관리 API 서버 권한 검사 (2026-12-26)** — `/Account/**` 의 바꾸는 호출(POST/PUT/DELETE:
+  users·authGroups·orgUnits·userProjects·connections)은 호출한 사람의 **플랫폼 스코프** authority 가
+  `USR>=15` 일 때만 허용하고, 아니면 `403`. 조회(GET)와 `Account/me` 는 그대로다.
+  서비스 토큰 + `X-User-Id` 호출도 그 사용자로 같은 검사를 하며, 사용자 없이 토큰만 온 호출은
+  거부한다. 앱 스코프에만 USR 15 를 가진 사람은 그 앱의 계정 관리 화면이 보여도 저장은 403 이다.
+  이전에는 셸 화면에서 메뉴만 숨겼다. 구현: `Platform-API/handlers/account_guard.go`.
+
 ## 5.6 MongoDB 데이터베이스 분리 (D8)
 
 Platform-API 소유 데이터(users/authGroups/orgUnits/userProjects/userConnections/notices)는

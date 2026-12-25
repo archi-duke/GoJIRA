@@ -69,6 +69,9 @@ func main() {
 	r.Route("/api/v{version}", func(r chi.Router) {
 		// Account 관리
 		r.Route("/Account", func(r chi.Router) {
+			// 바꾸는 호출(POST/PUT/DELETE)은 플랫폼 스코프 USR>=15 만 (handlers/account_guard.go).
+			// 조회와 Account/me 는 통과.
+			r.Use(handlers.RequireAccountAdmin)
 			r.Get("/me", handlers.UserMeHandler)
 			// 본인 Gitea 자격(username+PAT) — 런처가 clone/push URL 용으로 조회.
 			r.Get("/me/gitCredentials", handlers.UserGitCredentialsHandler)

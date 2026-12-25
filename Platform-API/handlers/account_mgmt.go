@@ -260,16 +260,7 @@ func UserMeHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// 권한도 함께 반환
-	var userID string
-	switch id := user["_id"].(type) {
-	case bson.ObjectID:
-		userID = id.Hex()
-	case string:
-		userID = id
-	default:
-		userID = fmt.Sprintf("%v", id)
-	}
-	auth, _ := db.CalcUserAuthority(ctx, userID, reqApp(r))
+	auth, _ := db.CalcUserAuthority(ctx, userObjectID(user), reqApp(r))
 	respondJSON(w, http.StatusOK, bson.M{"user": stripSecrets(user), "authority": auth})
 }
 
