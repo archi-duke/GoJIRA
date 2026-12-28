@@ -13,7 +13,7 @@ import { detectLauncher, requestChat, chatAgentOf } from '@platform/web-ui/runti
 // 셸 인증 런타임 (계약 02) — 모듈 로드 시 window.__platformAuth 게시까지 수행.
 // 구 window.fetch monkey-patch 를 대체: 플랫폼 API 호출은 authFetch 로 명시.
 import { authFetch, __setSession } from './platform/auth';
-import { stripBase, withBase, ssoClient, COOKIE_PATH, publicUrl } from './platform/basePath';
+import { stripBase, withBase, ssoClient, COOKIE_PATH, publicUrl, canonicalizeLocation } from './platform/basePath';
 import { keyFromSeg, pathFromKey } from './platform/routeAlias';
 import { cardText } from './platform/homeCards';
 import './App.css';
@@ -55,6 +55,9 @@ const PRODUCT_SEGMENTS = appRegistry.filter((a) => a.product).map((a) => a.produ
 // titlebarAction: 'agent'(로컬 에이전트 호출) | 'home'(그 스코프 기본 화면 복귀).
 // platformMenus: 이 스코프에서 노출할 셸 내장 메뉴 키(권한 필터는 별도 적용).
 const PLATFORM_SCOPE_CONFIG = { titlebarAction: 'home', platformMenus: ['account', 'notice'] };
+// 사람이 보는 주소는 별칭 하나 — 원래 키 경로(/agent_plt)로 열려도 별칭(/01)으로 바꿔 둔다.
+// 상태 초기값·SSO 콜백 처리보다 먼저 (모듈 적재 시점). 별칭이 비면 아무것도 안 함.
+canonicalizeLocation();
 // 브라우저 주소 첫 조각 → 셸 키 (별칭이면 키로: /01 → agent_plt, /mobilave → home)
 const seg0 = () => keyFromSeg(stripBase(window.location.pathname).replace(/^\//, '').split('/')[0]);
 const scopeFromPath = () => (PRODUCT_SEGMENTS.includes(seg0()) ? seg0() : 'platform');
@@ -287,7 +290,7 @@ function App() {
 
   // 브라우저 뒤로/앞으로 — URL 이 진실 (스코프 + 페이지 동시 동기화)
   useEffect(() => {
-    const onPop = () => { setScope(scopeFromPath()); setPage(pageFromPath()); };
+    const onPop = () => { canonicalizeLocation(); setScope(scopeFromPath()); setPage(pageFromPath()); };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);

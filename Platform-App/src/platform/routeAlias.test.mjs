@@ -45,3 +45,27 @@ test('잘못된 항목은 버림', () => {
   const a = parseAliases('home=mobilave,bad,=x,y=,a=b=c,agent_plt=../x,home=other,gojira=mobilave,ok=fine');
   assert.deepEqual(a.toAlias, { home: 'mobilave', ok: 'fine' });
 });
+
+test('주소창 별칭 하나로: canonicalShellPath / canonicalUrl', async () => {
+  const { canonicalShellPath } = await import('./routeAlias.js');
+  const { canonicalUrl } = await import('./basePath.js');
+  // 별칭이 비면 그대로
+  for (const p of ['/', '/agent_plt', '/agent_plt/x', '/account', '/01']) assert.equal(canonicalShellPath(p, EMPTY), p);
+  assert.equal(canonicalUrl({ pathname: '/agent_plt/x', search: '?y=1', hash: '' }, '', EMPTY), null);
+  // 외부 별칭
+  assert.equal(canonicalShellPath('/', EXT), '/mobilave');
+  assert.equal(canonicalShellPath('/agent_plt', EXT), '/01');
+  assert.equal(canonicalShellPath('/agent_plt/', EXT), '/01/');
+  assert.equal(canonicalShellPath('/agent_plt/x/y', EXT), '/01/x/y');
+  assert.equal(canonicalShellPath('/agent_eval', EXT), '/smith');
+  for (const p of ['/01', '/01/x', '/smith', '/mobilave', '/mobilave/', '/gojira', '/account', '/agent_pltx']) {
+    assert.equal(canonicalShellPath(p, EXT), p);
+  }
+  // query·hash 유지, 바뀔 것 없으면 null
+  assert.equal(canonicalUrl({ pathname: '/agent_plt/x', search: '?y=1', hash: '#h' }, '', EXT), '/01/x?y=1#h');
+  assert.equal(canonicalUrl({ pathname: '/', search: '?auth=1&code=c', hash: '' }, '', EXT), '/mobilave?auth=1&code=c');
+  assert.equal(canonicalUrl({ pathname: '/01', search: '', hash: '' }, '', EXT), null);
+  // base 가 있으면 base 는 두고 안쪽만, base 바깥은 건드리지 않음
+  assert.equal(canonicalUrl({ pathname: '/b/agent_eval', search: '', hash: '' }, '/b', EXT), '/b/smith');
+  assert.equal(canonicalUrl({ pathname: '/other/agent_eval', search: '', hash: '' }, '/b', EXT), null);
+});
