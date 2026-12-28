@@ -48,3 +48,18 @@ export function homePath(aliases = ROUTE_ALIASES) {
 export function pathFromKey(key, aliases = ROUTE_ALIASES) {
   return key === 'home' ? homePath(aliases) : `/${segFromKey(key, aliases)}`;
 }
+
+/**
+ * 셸 경로(base 뗀 값)를 별칭 경로로 맞춘다 — 같은 화면이 두 주소로 보이지 않게 (사람이 보는 주소 = 별칭 하나).
+ *   '/' → '/mobilave', '/agent_plt/x' → '/01/x', '/agent_eval' → '/smith'. 별칭·별칭 없는 키는 그대로.
+ * 첫 조각만 바꾸고 뒤쪽 경로는 그대로 둔다. 별칭이 비면 늘 입력 그대로 (사내 배포 영향 없음).
+ */
+export function canonicalShellPath(path, aliases = ROUTE_ALIASES) {
+  const p = path || '/';
+  const m = /^\/([^/]*)(.*)$/.exec(p);
+  if (!m) return p;
+  const [, seg, rest] = m;
+  if (seg === '') return aliases.toAlias.home ? `/${aliases.toAlias.home}${rest}` : p;
+  const alias = aliases.toAlias[seg];
+  return alias ? `/${alias}${rest}` : p;
+}
