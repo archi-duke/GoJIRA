@@ -32,9 +32,12 @@ archi-duke.ddns.net {
 	# access log 를 켜 두었다면 쿼리의 code·token 이 남지 않게 지운다:
 	#   log { format filter { request>uri query { delete code
 	#                                              delete token } } }
+	# 사내망에서만 (맥 제안 #5434): 콜백 code 가 새도 바깥에서는 교환할 수 없다.
+	# 바깥 브라우저(셸)의 같은 요청은 여기 안 걸리고 아래 gate 뒤 /sso/* 로 간다.
 	@sso_api {
 		method GET
 		path /sso/Account/exchange /sso/Account/introspect
+		remote_ip private_ranges
 	}
 	handle @sso_api {
 		uri strip_prefix /sso
