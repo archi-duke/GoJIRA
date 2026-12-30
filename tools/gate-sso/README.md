@@ -31,6 +31,10 @@
   - 앞단 프록시가 바깥 요청의 `X-Gate-User`를 **먼저 지우고** gate 결과로 다시 채울 때만 켠다.
 - mock SSO와 다르다. `?user=` 오버라이드, 관대 모드, 기본 사용자 폴백이 없다.
 - 매핑표에 없는 신원은 403이다. client는 허용 목록과 정확히 같아야 하며, 쿼리는 넣지 않는다.
+  - 예외: `GATE_SSO_STATE_CLIENTS`에 있는 client만 `?state=<값>` **하나**를 붙일 수 있다(로그인 위조 방지용).
+    값은 `[A-Za-z0-9_-]{1,128}`이고, 다른 쿼리·fragment·인코딩(`%xx`)이 섞이면 400이다.
+    콜백은 `client?state=<값>&auth=1&code=`로 돌려보낸다. ATalk 원격 웹(`<origin>/atalk/auth/sso/callback`)이 쓴다.
+- code·sessionToken은 `crypto/rand` 32바이트(hex 64자)다. code는 60초, 한 번만 쓴다. 로그에는 code 앞 8자만 남기고 token은 남기지 않는다.
 - 켜져 있는데 매핑표나 허용 client가 비어 있거나 프록시 비밀이 32자 미만이면 시작하지 않는다.
 - 세션은 메모리에만 있다. 재기동하면 모두 다시 로그인한다.
 
@@ -44,6 +48,7 @@
 | `GATE_SSO_GATE_HEADER` | `X-Gate-User` | |
 | `GATE_SSO_USER_MAP_FILE` | — | 한 줄에 `gate신원 loginid`. **실제 값은 커밋하지 않는다** |
 | `GATE_SSO_ALLOWED_CLIENTS` | — | 쉼표 구분, 예 `https://<외부>/01/` |
+| `GATE_SSO_STATE_CLIENTS` | (없음) | `?state=`를 받아 주는 client(쉼표 구분). 허용 목록에도 자동으로 들어간다 |
 | `GATE_SSO_SESSION_TTL` / `GATE_SSO_CODE_TTL` | `8h` / `60s` | |
 
 ## 시험

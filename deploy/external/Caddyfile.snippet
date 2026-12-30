@@ -26,6 +26,21 @@ archi-duke.ddns.net {
 	redir / /mobilave 302
 	redir /Smith /smith{query} 308
 
+	# SSO 다리 중 서버가 직접 부르는 두 경로만 앞단 인증 밖 (ATalk 데몬 등, 2026-12-30).
+	# ADFSLogin·Logout 은 아래 gate 뒤 그대로. 프록시 비밀은 붙이지 않는다(두 경로는 필요 없음).
+	# 밖에서 온 X-Gate-User·X-Gate-Proxy-Secret 은 사이트 맨 위에서 이미 지운다.
+	# access log 를 켜 두었다면 쿼리의 code·token 이 남지 않게 지운다:
+	#   log { format filter { request>uri query { delete code
+	#                                              delete token } } }
+	@sso_api {
+		method GET
+		path /sso/Account/exchange /sso/Account/introspect
+	}
+	handle @sso_api {
+		uri strip_prefix /sso
+		reverse_proxy 127.0.0.1:44390
+	}
+
 	# 나머지 전부: 앞단 인증 → (SSO 다리 | gateway)
 	handle {
 		route {

@@ -19,6 +19,7 @@ import (
 //	GATE_SSO_GATE_HEADER            기본 X-Gate-User
 //	GATE_SSO_USER_MAP_FILE          매핑표 파일. 한 줄에 "gate신원 loginid" (# 주석, 빈 줄 허용)
 //	GATE_SSO_ALLOWED_CLIENTS        쉼표로 구분한 client URL (예: https://<외부>/01/)
+//	GATE_SSO_STATE_CLIENTS          ?state=<값> 을 붙여도 되는 client URL (쉼표 구분, 기본 없음. 예: ATalk 원격 웹 콜백)
 //	GATE_SSO_SESSION_TTL            기본 8h
 //	GATE_SSO_CODE_TTL               기본 60s
 func main() {
@@ -70,6 +71,11 @@ func configFromEnv(get func(string) string) (Config, error) {
 	for _, c := range strings.Split(get("GATE_SSO_ALLOWED_CLIENTS"), ",") {
 		if c = strings.TrimSpace(c); c != "" {
 			cfg.AllowedClients = append(cfg.AllowedClients, c)
+		}
+	}
+	for _, c := range strings.Split(get("GATE_SSO_STATE_CLIENTS"), ",") {
+		if c = strings.TrimSpace(c); c != "" {
+			cfg.StateClients = append(cfg.StateClients, c)
 		}
 	}
 	for _, k := range []struct {
