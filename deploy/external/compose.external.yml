@@ -51,6 +51,8 @@ services:
       GATE_SSO_USER_MAP_FILE: /etc/gate-sso/user-map
       # 로그인 뒤 돌아올 셸 첫 화면 = <origin>/<home 별칭>/ (셸 ssoClient 와 같아야 함)
       GATE_SSO_ALLOWED_CLIENTS: "${EXT_ORIGIN}${EXT_SSO_CLIENT_PATH:?required}"
+      # ?state=<값> 하나를 붙여도 되는 client (쉼표 구분, 기본 없음). 예: <origin>/atalk/auth/sso/callback (ATalk 원격 웹)
+      GATE_SSO_STATE_CLIENTS: "${EXT_SSO_STATE_CLIENTS:-}"
       # Caddy 만 아는 비밀 — Caddy 가 /01/sso 로 넘길 때 X-Gate-Proxy-Secret 으로 붙인다 (32자 이상)
       GATE_SSO_PROXY_SECRET: "${GATE_SSO_PROXY_SECRET:?required}"
       GATE_SSO_LISTEN: ":8080"

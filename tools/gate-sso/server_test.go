@@ -289,3 +289,71 @@ func TestProxySecretFromEnv(t *testing.T) {
 		t.Fatalf("env 비밀 %q", cfg.ProxySecret)
 	}
 }
+
+// ATalk 원격 웹 콜백: StateClients 에 있는 client 만 ?state=<값> 하나를 붙일 수 있다.
+func TestStateClient(t *testing.T) {
+	const cb = "https://ext.example/atalk/auth/sso/callback"
+	s, err := NewServer(Config{
+		TrustGateHeader: true,
+		UserMap:         map[string]string{"alice@example.com": "alice.k"},
+		AllowedClients:  []string{client},
+		StateClients:    []string{cb},
+		ProxySecret:     secret,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hdr := map[string]string{"X-Gate-User": "alice@example.com"}
+
+	// state 있는 콜백 → '&auth=1&code=' 로 돌려보내고, code 는 exchange 된다
+	rec := do(s, loginPath(cb+"?state=Ab_9-z"), hdr)
+	if rec.Code != http.StatusFound {
+		t.Fatalf("state client: %d", rec.Code)
+	}
+	loc := rec.Header().Get("Location")
+	if !strings.HasPrefix(loc, cb+"?state=Ab_9-z&auth=1&code=") {
+		t.Fatalf("Location = %s", loc)
+	}
+	u, _ := url.Parse(loc)
+	if r, tok := exchange(s, u.Query().Get("code")); r.Code != http.StatusOK || introspect(s, tok)["loginid"] != "alice.k" {
+		t.Fatalf("exchange/introspect 실패: %d", r.Code)
+	}
+
+	// state 없는 콜백도 정확히 같으면 받는다 ('?auth=1')
+	if rec := do(s, loginPath(cb), hdr); rec.Code != http.StatusFound || !strings.HasPrefix(rec.Header().Get("Location"), cb+"?auth=1&code=") {
+		t.Fatalf("state 없는 콜백: %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+
+	long := strings.Repeat("a", 129)
+	for name, c := range map[string]string{
+		"셸 client 에 state": client + "?state=abc",
+		"다른 쿼리":            cb + "?next=/x",
+		"state + 다른 쿼리":    cb + "?state=abc&x=1",
+		"state 두 번":        cb + "?state=a&state=b",
+		"빈 state":          cb + "?state=",
+		"긴 state":          cb + "?state=" + long,
+		"허용 밖 글자":          cb + "?state=a.b",
+		"인코딩 우회":           cb + "?state=a%2Db",
+		"fragment":         cb + "?state=abc#x",
+		"경로 다름":            cb + "x?state=abc",
+	} {
+		if rec := do(s, loginPath(c), hdr); rec.Code != http.StatusBadRequest {
+			t.Errorf("%s: %d (400 이어야 함)", name, rec.Code)
+		}
+	}
+	// 길이 경계 128 은 통과
+	if rec := do(s, loginPath(cb+"?state="+long[:128]), hdr); rec.Code != http.StatusFound {
+		t.Errorf("state 128자: %d", rec.Code)
+	}
+	// Logout 은 state client 도 정확히 같을 때만 돌려보낸다
+	if rec := do(s, "/Account/Logout?client="+url.QueryEscape(cb), nil); rec.Code != http.StatusFound {
+		t.Errorf("logout 콜백: %d", rec.Code)
+	}
+}
+
+func TestStateClientValidation(t *testing.T) {
+	_, err := NewServer(Config{StateClients: []string{"https://ext.example/cb?x=1"}})
+	if err == nil {
+		t.Fatal("쿼리 있는 StateClients 는 거절해야 함")
+	}
+}

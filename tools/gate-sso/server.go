@@ -24,6 +24,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -34,8 +35,11 @@ type Config struct {
 	GateHeader      string            // 기본 X-Gate-User
 	UserMap         map[string]string // gate 신원(소문자) → loginid
 	AllowedClients  []string          // ADFSLogin/Logout client 허용 목록(정확히 일치)
-	CodeTTL         time.Duration     // 기본 60s
-	SessionTTL      time.Duration     // 기본 8h (셸 SSO_SESSION 쿠키와 같음)
+	// StateClients 는 ADFSLogin 에서 ?state=<값> 하나를 붙여도 되는 client (ATalk 원격 웹 콜백 등).
+	// 쿼리는 state 하나뿐이고 값이 [A-Za-z0-9_-]{1,128} 일 때만 받는다. 허용 목록에도 자동으로 들어간다.
+	StateClients []string
+	CodeTTL      time.Duration // 기본 60s
+	SessionTTL   time.Duration // 기본 8h (셸 SSO_SESSION 쿠키와 같음)
 	// ProxySecret 은 앞단 프록시(Caddy)만 아는 값. ADFSLogin 요청의 X-Gate-Proxy-Secret 과 같아야 한다.
 	// 헤더 신뢰가 켜져 있으면 32자 이상 필수.
 	ProxySecret string
@@ -57,8 +61,11 @@ type Server struct {
 	codes    map[string]entry
 	sessions map[string]entry
 	clients  map[string]bool
+	stateOK  map[string]bool // ?state= 를 받아 주는 client
 	origins  map[string]bool
 }
+
+var stateRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 
 func (c *Config) applyDefaults() {
 	if c.GateHeader == "" {
@@ -74,7 +81,7 @@ func (c *Config) applyDefaults() {
 
 // Validate 는 켜진 상태에서 위험한 설정을 막는다. 스위치가 꺼져 있으면 무엇도 발급하지 않으므로 통과.
 func (c Config) Validate() error {
-	for _, cl := range c.AllowedClients {
+	for _, cl := range append(append([]string{}, c.AllowedClients...), c.StateClients...) {
 		u, err := url.Parse(cl)
 		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 			return errors.New("허용 client 는 http(s) 절대 URL 이어야 함: " + cl)
@@ -112,11 +119,14 @@ func NewServer(cfg Config) (*Server, error) {
 	}
 	cfg.UserMap = um
 	s := &Server{cfg: cfg, now: time.Now, codes: map[string]entry{}, sessions: map[string]entry{},
-		clients: map[string]bool{}, origins: map[string]bool{}}
-	for _, cl := range cfg.AllowedClients {
+		clients: map[string]bool{}, stateOK: map[string]bool{}, origins: map[string]bool{}}
+	for _, cl := range append(append([]string{}, cfg.AllowedClients...), cfg.StateClients...) {
 		s.clients[cl] = true
 		u, _ := url.Parse(cl)
 		s.origins[u.Scheme+"://"+u.Host] = true
+	}
+	for _, cl := range cfg.StateClients {
+		s.stateOK[cl] = true
 	}
 	return s, nil
 }
@@ -190,7 +200,8 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	client := r.URL.Query().Get("client")
-	if !s.clients[client] {
+	sep, ok := s.loginClient(client)
+	if !ok {
 		http.Error(w, "허용되지 않은 client", http.StatusBadRequest)
 		return
 	}
@@ -208,7 +219,28 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	s.codes[code] = entry{user: user, exp: s.now().Add(s.cfg.CodeTTL)}
 	s.mu.Unlock()
 	log.Printf("ADFSLogin: user=%s code=%s…", user, code[:8])
-	http.Redirect(w, r, client+"?auth=1&code="+url.QueryEscape(code), http.StatusFound)
+	http.Redirect(w, r, client+sep+"auth=1&code="+url.QueryEscape(code), http.StatusFound)
+}
+
+// loginClient 는 ADFSLogin 의 client 를 판정하고, 콜백에 붙일 구분자('?' 또는 '&')를 돌려준다.
+//   - 허용 목록과 정확히 같으면 '?'
+//   - StateClients 에 있는 client + "?state=<값>" 이면 '&' (쿼리는 state 하나, 값 형식 검사, fragment 금지)
+func (s *Server) loginClient(client string) (string, bool) {
+	if s.clients[client] {
+		return "?", true
+	}
+	base, rawq, found := strings.Cut(client, "?")
+	if !found || !s.stateOK[base] || strings.Contains(client, "#") {
+		return "", false
+	}
+	q, err := url.ParseQuery(rawq)
+	if err != nil || len(q) != 1 || len(q["state"]) != 1 || !stateRe.MatchString(q.Get("state")) {
+		return "", false
+	}
+	if rawq != "state="+q.Get("state") { // 인코딩 장난(%xx·+) 없이 그대로인 것만
+		return "", false
+	}
+	return "&", true
 }
 
 func (s *Server) exchange(w http.ResponseWriter, r *http.Request) {
