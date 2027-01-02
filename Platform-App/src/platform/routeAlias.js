@@ -1,12 +1,12 @@
 // 셸 브라우저 주소 별칭 — 외부 배포에서 셸 첫 화면·제품 탭을 다른 이름의 경로로 열 때 쓴다.
 //
-// 설정: env.js REACT_APP_ROUTE_ALIASES = "home=mobilave,agent_plt=01,agent_eval=smith"
+// 설정: env.js REACT_APP_ROUTE_ALIASES = "home=mobilave,agent_plt=01,agent_eval=analyst"
 //   - 왼쪽은 셸 키: 'home'(플랫폼 첫 화면), 제품 키(agent_plt …), 플랫폼 내장 페이지(account …)
 //   - 오른쪽은 브라우저 주소의 첫 경로 조각
 // 기본은 빈값이다. 빈값이면 아래 함수들은 지금과 같은 값을 돌려준다 (사내 배포 영향 없음).
 //
 // 바뀌는 것은 브라우저 주소뿐이다. 자산·API·remote 경로(/agent_plt/…, /agent_eval/…)는
-// gateway 그대로이고, 별칭 경로(/01, /smith, /mobilave)는 gateway 의 location / (셸 SPA)로 떨어진다.
+// gateway 그대로이고, 별칭 경로(/01, /analyst, /mobilave)는 gateway 의 location / (셸 SPA)로 떨어진다.
 // 원래 키 경로(/agent_plt)도 계속 열린다.
 import config from '../config.js';
 
@@ -51,7 +51,7 @@ export function pathFromKey(key, aliases = ROUTE_ALIASES) {
 
 /**
  * 셸 경로(base 뗀 값)를 별칭 경로로 맞춘다 — 같은 화면이 두 주소로 보이지 않게 (사람이 보는 주소 = 별칭 하나).
- *   '/' → '/mobilave', '/agent_plt/x' → '/01/x', '/agent_eval' → '/smith'. 별칭·별칭 없는 키는 그대로.
+ *   '/' → '/mobilave', '/agent_plt/x' → '/01/x', '/agent_eval' → '/analyst'. 별칭·별칭 없는 키는 그대로.
  * 첫 조각만 바꾸고 뒤쪽 경로는 그대로 둔다. 별칭이 비면 늘 입력 그대로 (사내 배포 영향 없음).
  */
 export function canonicalShellPath(path, aliases = ROUTE_ALIASES) {

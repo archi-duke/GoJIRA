@@ -1,16 +1,16 @@
-# deploy/external — 외부 배포(루트 라우팅: /mobilave·/01·/smith) 전용 설정
+# deploy/external — 외부 배포(루트 라우팅: /mobilave·/01·/analyst) 전용 설정
 
 사내 배포는 이 폴더를 쓰지 않는다. 외부 값(접두, 도메인, 매핑표)은 여기에만 둔다(인프라팀 의견 규칙 1·5).
 
 ## 구조 (2026-12-22 루트 라우팅)
 ```
-브라우저 ─ https://<외부>/{mobilave|01|smith|gojira|ragaas} ─ Caddy ─┬─ forward_auth → atalk auth-gate (앞단 로그인, X-Gate-User)
+브라우저 ─ https://<외부>/{mobilave|01|analyst|gojira|ragaas} ─ Caddy ─┬─ forward_auth → atalk auth-gate (앞단 로그인, X-Gate-User)
                                                                     ├─ /sso/* → gate-sso 공개 :8080 (+프록시 비밀, SSO 계약 2.0.0)
                                                                     └─ 나머지 → gateway :44300 (경로 그대로)
 백엔드(Platform-API·GoJIRA-API·agentd·evald) ─ introspect → gate-sso 내부 :8081 (도커 망, introspect 만)
 ```
 - 이미지는 사내와 같은 **루트 빌드**다. 브라우저 주소만 셸 별칭(`REACT_APP_ROUTE_ALIASES`, 계약 01 §5)으로 바꾼다.
-  - `/mobilave` = 셸 첫 화면, `/01` = ZeroOne(agent_plt), `/smith` = 에이전트 평가(agent_eval)
+  - `/mobilave` = 셸 첫 화면, `/01` = ZeroOne(agent_plt), `/analyst` = 에이전트 평가(agent_eval, 예전 `/smith` 는 Caddy 가 넘김)
   - `/gojira`, `/ragaas`는 그대로다.
 - 셸과 백엔드는 `USE_SSO=true`로 코드 변경 없이 gate-sso를 SSO로 쓴다. mock SSO는 쓰지 않는다.
 - gate 헤더를 믿는 곳은 gate-sso 한 곳뿐이다(`tools/gate-sso/README.md`).

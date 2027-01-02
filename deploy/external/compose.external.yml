@@ -5,7 +5,7 @@
 #     -f docker-compose.yml -f external/compose.external.yml up -d
 #   (deploy/.env 에 고정해 두는 법은 README 참고)
 #
-# 하는 일 (2026-12-22 루트 라우팅: /mobilave = 셸 첫 화면, /01 = ZeroOne, /smith = 평가, /gojira, /ragaas)
+# 하는 일 (2026-12-22 루트 라우팅: /mobilave = 셸 첫 화면, /01 = ZeroOne, /analyst = 평가, /gojira, /ragaas)
 #  - 이미지는 사내와 같은 루트 빌드 그대로 (접두 없음)
 #  - 셸 env.js 주소를 외부 origin 루트로 + 브라우저 주소 별칭(REACT_APP_ROUTE_ALIASES, 계약 01 §5)
 #  - SSO 를 gate-sso 로 (USE_SSO=true 유지, mock SSO 없음)

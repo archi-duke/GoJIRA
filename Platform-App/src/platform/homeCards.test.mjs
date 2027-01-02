@@ -21,16 +21,16 @@ test('설정이 비면 지금과 같다: 제목 = productLabel(없으면 label),
 });
 
 test('외부 설정 (#3128)', () => {
-  const c = parseHomeCards('agent_plt=Agent Platform|(ZeroOne),agent_eval=Agent 감시·평가|(Smith)');
+  const c = parseHomeCards('agent_plt=Agent Platform|(ZeroOne),agent_eval=Agent 평가|(Analyst)');
   assert.deepEqual(cardText(APPS[2], c), { title: 'Agent Platform', subtitle: '(ZeroOne)', badge: 'A' }); // 배지 미지정 = 제목 첫 글자
-  assert.deepEqual(cardText(APPS[3], c), { title: 'Agent 감시·평가', subtitle: '(Smith)', badge: 'A' });
+  assert.deepEqual(cardText(APPS[3], c), { title: 'Agent 평가', subtitle: '(Analyst)', badge: 'A' });
   assert.deepEqual(cardText(APPS[0], c), { title: 'GoJIRA', subtitle: '', badge: 'G' }); // 설정 없는 카드는 그대로
 });
 
 test('배지 글자 지정 (#3141)', () => {
-  const c = parseHomeCards('agent_plt=Agent Platform|(ZeroOne)|Z,agent_eval=Agent 감시·평가|(Smith)|S');
+  const c = parseHomeCards('agent_plt=Agent Platform|(ZeroOne)|Z,agent_eval=Agent 평가|(Analyst)|A');
   assert.deepEqual(cardText(APPS[2], c), { title: 'Agent Platform', subtitle: '(ZeroOne)', badge: 'Z' });
-  assert.deepEqual(cardText(APPS[3], c), { title: 'Agent 감시·평가', subtitle: '(Smith)', badge: 'S' });
+  assert.deepEqual(cardText(APPS[3], c), { title: 'Agent 평가', subtitle: '(Analyst)', badge: 'A' });
   // 배지만 지정 / 한글·이모지 / 너무 긴 값(향후 아이콘 자리)은 무시하고 제목 첫 글자
   const d = parseHomeCards('gojira=||GJ,ragaas=||검,agent_plt=||/icons/zeroone.svg');
   assert.deepEqual(cardText(APPS[0], d), { title: 'GoJIRA', subtitle: '', badge: 'GJ' });
