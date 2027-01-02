@@ -1,5 +1,5 @@
 # 외부 루트 라우팅 (2026-12-22) — Caddy 담당(맥)이 기존 사이트 블록 안에 반영한다. 반영은 사용자 확인 뒤.
-#   /mobilave = 셸 첫 화면, /01 = ZeroOne, /smith = 에이전트 평가, /gojira, /ragaas (셸 주소 별칭, 계약 01 §5)
+#   /mobilave = 셸 첫 화면, /01 = ZeroOne, /analyst = 에이전트 평가, /gojira, /ragaas (셸 주소 별칭, 계약 01 §5)
 #   이미지는 루트 빌드 그대로라 자산·API 경로(/assets, /env.js, /platform/api, /agent_plt/… …)도 사이트 루트에 있다.
 #   → 사이트의 나머지 전부를 forward_auth 뒤 gateway 로 넘긴다 (이 사이트 루트에는 /atalk·/auth·/_gate 말고 다른 서비스 없음).
 # 전제: atalk auth-gate 127.0.0.1:7431, 브로커 127.0.0.1:7430(기존 /auth/*), gateway 이 Mac :44300,
@@ -24,7 +24,10 @@ archi-duke.ddns.net {
 
 	# 주소 정리
 	redir / /mobilave 302
-	redir /Smith /smith{query} 308
+	redir /Analyst /analyst{?query} 308
+	# 예전 평가 주소 /smith (2027-01-02 이름 변경) → /analyst 같은 자리로, 뒤 경로·query 유지
+	@old_smith path_regexp old_smith ^/[Ss]mith(/.*)?$
+	redir @old_smith /analyst{re.old_smith.1}{?query} 308
 
 	# SSO 다리 중 서버가 직접 부르는 두 경로만 앞단 인증 밖 (ATalk 데몬 등, 2026-12-30).
 	# ADFSLogin·Logout 은 아래 gate 뒤 그대로. 프록시 비밀은 붙이지 않는다(두 경로는 필요 없음).
@@ -59,7 +62,7 @@ archi-duke.ddns.net {
 				}
 			}
 
-			# gateway — /mobilave·/01·/smith 는 gateway location / (셸 SPA) 로 떨어진다
+			# gateway — /mobilave·/01·/analyst 는 gateway location / (셸 SPA) 로 떨어진다
 			handle {
 				request_header -X-Gate-User
 				reverse_proxy 127.0.0.1:44300 {

@@ -1,6 +1,6 @@
 // 셸 첫 화면 카드 이름 덮어쓰기 — 배포별로 카드 제목·부제를 바꿀 때 쓴다.
 //
-// 설정: env.js REACT_APP_HOME_CARDS = "agent_plt=Agent Platform|(ZeroOne)|Z,agent_eval=Agent 감시·평가|(Smith)|S"
+// 설정: env.js REACT_APP_HOME_CARDS = "agent_plt=Agent Platform|(ZeroOne)|Z,agent_eval=Agent 평가|(Analyst)|A"
 //   - 항목은 쉼표로 나눈다: <product 키>=<제목>[|<부제>[|<배지>]]
 //   - 제목을 비우면 기본 제목을 쓴다 ("agent_plt=|(ZeroOne)" → 부제만 더함)
 //   - 배지 = 아이콘이 없는 카드의 동그라미 안 글자. 비우면 제목 첫 글자.
